@@ -1,5 +1,5 @@
 /* 时间对比条（timeline.js）：地图顶部居中；手机上横跨顶部、可换行 */
-#tl-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px; max-width: calc(100% - 24px); font: 12.5px var(--serif); color: var(--ink); }
+#tl-bar { position: absolute; top: 64px; /* 在左上角声明条下方，不遮挡声明 */ left: 50%; transform: translateX(-50%); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px; max-width: calc(100% - 24px); font: 12.5px var(--serif); color: var(--ink); }
 #tl-bar[hidden] { display: none; }
 #tl-bar button { font: inherit; cursor: pointer; }
 #tl-bar .tl-play { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 1px solid var(--gold); background: linear-gradient(#5a4a24, #3a2f15); color: var(--gold-bright); font-size: 13px; line-height: 1; padding: 0; }
@@ -25,8 +25,6 @@
 .tl-tr.base span { color: #9bbde0; }
 .tl-ch { margin-top: 3px; font-size: 11.5px; color: var(--ink-dim); }
 .tl-ch b { color: var(--ink); }
-/* 中等宽度：让出左上角的声明条 */
-@media (max-width: 1400px) and (min-width: 721px) { #tl-bar { top: 64px; } }
 @media (max-width: 720px) {
   #tl-bar { top: 6px; left: 54px; right: 6px; transform: none; /* 左上角让给小地图开关 */ max-width: none; padding: 6px 8px; gap: 5px 8px; font-size: 12px; }
   #tl-bar .tl-years { min-width: 140px; }
