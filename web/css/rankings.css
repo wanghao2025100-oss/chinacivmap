@@ -45,3 +45,7 @@
   #rankings .rk-t th.rk-rk, #rankings .rk-t td.rk-rk { width: 24px; padding-left: 6px; padding-right: 4px; }
   body.rk-open #lens-area, body.rk-open #minimap-toggle { display: none; }
 }
+
+/* 指标下拉（全部数值指标，按图层分组） */
+#rankings .rk-pick { display: inline-flex; align-items: center; gap: 6px; flex-basis: 100%; min-width: 0; max-width: 100%; font-size: 12px; color: var(--ink-dim); }
+#rankings .rk-pick select { flex: 1; width: 0; min-width: 0; max-width: 420px; /* width 0 + flex：不被长选项名撑宽 */ background: #1a2838; color: var(--ink); border: 1px solid rgba(201, 164, 92, 0.45); border-radius: 4px; padding: 3px 6px; font: 12.5px var(--sans); }

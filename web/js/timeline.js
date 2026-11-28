@@ -1,9 +1,10 @@
 // 时间对比视角：同一指标有多个年份时，用时间滑块在年份间切换 / 播放，并可切到「变化量」「变化率」视图。
 //
 // 数据：data/table.json 的县 / 地级市 / 省表（按需载入，不改动首屏）。
-//   人口：五普 2000、六普 2010、七普 2020（均按 2020 年区划回溯）+ 2025 年末常住人口（地级、省为统计公报值；分县 2025 为估算）
+//   人口：七普 2020 → 2025 年末常住人口（地级、省为统计公报值；分县 2025 为估算）
 //   GDP：2023（省）/ 2024 / 2025（各级；分县 2024、2025 多数为估算，见图例说明）
 // 某一层级上覆盖率不足最多年份 90% 的年份不列出（如分县 GDP 2023 只有广东）。
+// 视角标题按当前层级实际可用的年份生成（如 GDP：区县 / 地级市 2024–2025，省 2023–2025），与滑块范围一致。
 // 上色：
 //   数值   → 密度（人/km²、万元/km²），对数色阶，色阶区间由该层级全部年份合并计算，切换年份时颜色可直接比较；
 //   变化量 → 密度之差（B − A），发散色阶，区间对称（|x| 的 95% 分位）；
@@ -25,15 +26,15 @@ const sign = (v, f) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
 
 export const INDICATORS = [
   {
-    key: 'pop', id: 'time:pop', label: '人口变化（2000–2025）', short: '人口变化', col: 'population.pop', years: [2000, 2010, 2020, 2025],
-    yearName: { 2000: '五普', 2010: '六普', 2020: '七普', 2025: '2025 年末' },
+    key: 'pop', id: 'time:pop', name: '人口变化', short: '人口变化', col: 'population.pop', years: [2020, 2025], defaultYears: [2020, 2025],
+    yearName: { 2020: '七普', 2025: '2025 年末' },
     perArea: 1, dUnit: '人/km²', total: (v) => wan(v) + '人', palette: 'magma',
-    desc: '常住人口密度：2000 / 2010 / 2020 三次普查与 2025 年末，可播放、看变化量与变化率',
+    desc: '常住人口密度：2020 七普与 2025 年末，可切换 / 播放，看变化量与变化率',
   },
   {
-    key: 'gdp', id: 'time:gdp', label: 'GDP 变化（2023–2025）', short: 'GDP 变化', col: 'economy.gdp', years: [2023, 2024, 2025],
+    key: 'gdp', id: 'time:gdp', name: 'GDP 变化', short: 'GDP 变化', col: 'economy.gdp', years: [2023, 2024, 2025], defaultYears: [2024, 2025],
     yearName: {}, perArea: 1e4, dUnit: '万元/km²', total: (v) => yi(v) + '元', palette: 'gold',
-    desc: '地区生产总值（名义）按面积的密度：2023–2025，可播放、看变化量与变化率',
+    desc: '地区生产总值（名义）按面积的密度：区县 / 地级市 2024–2025，省 2023–2025；可切换 / 播放，看变化量与变化率',
   },
 ];
 const S = { level: 'county', mode: 'value', a: null, b: null, ind: null, playing: 0 };
@@ -123,7 +124,9 @@ function compute(ind) {
 // ---------- 视角 ----------
 function makeLens(ind) {
   return {
-    id: ind.id, group: '时间对比', label: ind.label, desc: ind.desc, layers: [], curated: true, timeline: true,
+    id: ind.id, group: '时间对比', desc: ind.desc,
+    // 标题年份 = 当前层级滑块上的年份范围（统计表未载入前用默认层级「区县」的年份）
+    get label() { const ys = T ? yearsOf(ind, S.level) : ind.defaultYears; return `${ind.name}（${ys.length ? ys[0] + '–' + ys[ys.length - 1] : '暂无'}）`; }, layers: [], curated: true, timeline: true,
     available: () => !!STORE?.has('population'),
     prepare: async () => { if (!T) T = await STORE.loadTable(); },
     compute: () => { S.ind = ind; return compute(ind); },

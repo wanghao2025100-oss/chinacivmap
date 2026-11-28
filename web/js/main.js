@@ -10,7 +10,7 @@ const state = { lens: null, map: null, panelHex: -1 };
 // 按顺序安装的功能模块（web/js/<name>.js）
 const MODULES = ['tiles', 'civlenses', 'overlays', 'banners', 'labels', 'cityview', 'provview', 'advisors', 'explorer', 'rankings', 'timeline', 'daily', 'help', 'toolbar', 'minimap', 'southsea', 'urlstate'];
 const mods = {};
-const FOLD = new Set(['城市', '探索', '排行']);
+const FOLD = new Set(['城市', '探索']); // 「排行」放在顶栏
 const TOP_ICONS = { 顾问: '🏛', 城市: '🏙', 探索: '🧭', 省份: '🗺' };
 let drawer = null; // 当前打开的左侧抽屉 {name, close}
 // 模块共享的应用接口

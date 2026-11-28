@@ -140,11 +140,17 @@ function renderChips() {
   }).join('');
   el.onclick = (e) => { const b = e.target.closest('.ychip'); if (!b || b.dataset.y === 'unemployment') return; if (pops.report?.k === b.dataset.y) closePop('report'); else openReport(b.dataset.y, b); };
 }
-function rankRows(list, valOf, total, onClickAttr) {
+// fmtV：数值显示（带单位，避免把「点」误读成金额）
+function rankRows(list, valOf, total, onClickAttr, fmtV = (v) => fmt(v)) {
   const rows = list.filter((x) => valOf(x) != null).sort((a, b) => valOf(b) - valOf(a)).slice(0, 8);
   const max = valOf(rows[0]) || 1;
-  return rows.map((x, k) => `<button class="rp-row" ${onClickAttr(x)}><span class="rk">${k + 1}</span><span class="nm">${esc(x.name)}</span><span class="bar"><i style="width:${(100 * valOf(x) / max).toFixed(1)}%"></i></span><span class="v">${esc(fmt(valOf(x)))}${total ? `<small>${pct(valOf(x) / total, 1)}</small>` : ''}</span></button>`).join('');
+  return rows.map((x, k) => `<button class="rp-row" ${onClickAttr(x)}><span class="rk">${k + 1}</span><span class="nm">${esc(x.name)}</span><span class="bar"><i style="width:${(100 * valOf(x) / max).toFixed(1)}%"></i></span><span class="v">${esc(fmtV(valOf(x)))}${total ? `<small>${pct(valOf(x) / total, 1)}</small>` : ''}</span></button>`).join('');
 }
+// 弹窗行的显示格式与「完整排行」对应的指标
+const popFmt = (v) => (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 亿人' : (v / 1e4).toLocaleString('zh-CN', { maximumFractionDigits: v >= 1e7 ? 0 : 1 }) + ' 万人');
+const gdpFmt = (v) => (v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿元' : v.toLocaleString('zh-CN', { maximumFractionDigits: v >= 1000 ? 0 : 1 }) + ' 亿元');
+const ptsFmt = (v) => fmt(v) + ' 点';
+const RANK_KEY = { pop: 'pop', gold: 'gdp' };
 async function popGrowth() {
   // 由各格「2010→2020 人口增长」与 2020 人口反推全国增长：Σpop2020 / Σ(pop2020 / (1+g)) − 1
   try {
@@ -168,8 +174,8 @@ function openReport(k, btn) {
     const low = cities.filter((c) => c.pop?.confidence === 'low').length;
     body = `<div class="rp-big">${n.pop?.value?.toLocaleString('zh-CN') || '—'} <small>人</small></div><div class="rp-growth-slot"></div>
       <p class="rp-def">${esc(n.scope || '')}常住人口。来源：${esc(STORE.humanize(n.pop?.src || ''))}。</p>
-      <div class="sec-h">省份</div>${rankRows(provs, (p) => p.pop?.value, n.pop?.value, provAttr)}
-      <div class="sec-h">城市</div>${rankRows(cities, (c) => c.pop?.value, n.pop?.value, cityAttr)}
+      <div class="sec-h">省份 <small>常住人口</small></div>${rankRows(provs, (p) => p.pop?.value, n.pop?.value, provAttr, popFmt)}
+      <div class="sec-h">城市 <small>全市常住人口</small></div>${rankRows(cities, (c) => c.pop?.value, n.pop?.value, cityAttr, popFmt)}
       ${low ? `<p class="rp-note">${low} 个城市的 2025 年人口是按全省余额估算的，标「估算」。</p>` : ''}`;
   } else {
     const f = civ.civ?.yieldFormulas?.[k];
@@ -180,14 +186,17 @@ function openReport(k, btn) {
       ${k === 'science' && n.rdTotal?.value ? `<div class="rp-sub">全国 R&amp;D 经费 ${n.rdTotal.value.toLocaleString('zh-CN')} ${esc(n.rdTotal.unit || '')}</div>` : ''}
       <p class="rp-def">${esc(STORE.humanize(n.pointMeaning?.[k] || ''))}</p>
       ${parts ? `<div class="sec-h">构成</div><div class="rp-parts">${parts}</div>` : ''}
-      <div class="sec-h">省份</div>${rankRows(provs, (p) => p.yields?.[k], tot, provAttr)}
-      <div class="sec-h">城市</div>${rankRows(cities, (c) => c.yields?.[k], tot, cityAttr)}
+      ${k === 'gold'
+        ? `<div class="sec-h">省份 <small>2025 年 GDP（真实金额）</small></div>${rankRows(provs, (p) => p.gdp?.value, n.gdp?.value, provAttr, gdpFmt)}
+           <div class="sec-h">城市 <small>2025 年 GDP（真实金额）</small></div>${rankRows(cities, (c) => c.gdp?.value, n.gdp?.value, cityAttr, gdpFmt)}`
+        : `<div class="sec-h">省份 <small>单位：产出点（积分），不是金额或实物量</small></div>${rankRows(provs, (p) => p.yields?.[k], tot, provAttr, ptsFmt)}
+           <div class="sec-h">城市 <small>单位：产出点（积分）</small></div>${rankRows(cities, (c) => c.yields?.[k], tot, cityAttr, ptsFmt)}`}
       <p class="rp-note">各项产出的大陆合计都定为 100,000 点，权重是设计选择；省级统计按规则摊到格，格值是估算。</p>`;
   }
   const L = lensById(y.lens);
   const el = document.createElement('div'); el.className = 'panel tb-report'; el.setAttribute('role', 'dialog');
   el.innerHTML = `<div class="rp-head" style="--yc:${y.col}"><span class="rp-ic">${y.ic}</span><span class="rp-t">${y.name}</span><button class="icon-btn rp-x" aria-label="关闭">✕</button></div><div class="rp-body">${body}</div>
-    <div class="rp-acts">${L && avail(L) ? `<button class="btn" data-lens="${esc(L.id)}">${iconOf(L)} ${esc(L.label)}视角</button>` : ''}${APP.openAdvisors ? `<button class="btn" data-adv="${y.adv}">🏛 顾问简报</button>` : ''}</div>`;
+    <div class="rp-acts">${APP.openRankings ? `<button class="btn rp-full" data-rank="${esc(RANK_KEY[k] || 'y_' + k)}">🏆 查看完整排行</button>` : ''}${L && avail(L) ? `<button class="btn" data-lens="${esc(L.id)}">${iconOf(L)} ${esc(L.label)}视角</button>` : ''}${APP.openAdvisors ? `<button class="btn" data-adv="${y.adv}">🏛 顾问简报</button>` : ''}</div>`;
   document.body.appendChild(el);
   const r = btn.getBoundingClientRect(), w = Math.min(360, window.innerWidth - 16);
   el.style.width = w + 'px'; el.style.top = r.bottom + 6 + 'px'; el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
@@ -198,7 +207,8 @@ function openReport(k, btn) {
   el.addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.classList.contains('rp-x')) return closePop('report');
-    if (t.dataset.lens) { closePop('report'); APP.setLens(lensById(t.dataset.lens)); }
+    if (t.dataset.rank) { closePop('report'); APP.openRankings?.('prov', t.dataset.rank, 'desc'); }
+    else if (t.dataset.lens) { closePop('report'); APP.setLens(lensById(t.dataset.lens)); }
     else if (t.dataset.adv) { closePop('report'); APP.openAdvisors?.(t.dataset.adv); }
     else if (t.dataset.prov) { closePop('report'); const ad = +t.dataset.prov; if (APP.openProvince) APP.openProvince(ad); else APP.focusPlace({ kind: 'province', ad }); }
     else if (t.dataset.city) { closePop('report'); const ad = +t.dataset.city; if (APP.openCity) APP.openCity(ad); else APP.focusPlace({ kind: 'city', ad }); }
@@ -352,7 +362,7 @@ function renderLegend(L, res, el) {
         <div class="lg-ramp" style="background:linear-gradient(90deg,${s.pal.join(',')})"></div>
       </div>
       <div class="lg-ticks">${tk}</div>
-      <div class="lg-range"><span class="lg-rv">拖动直方图选区间，或用右侧快捷按钮</span><span class="lg-qb" role="group" aria-label="区间快捷"><button type="button" data-q="top" title="数值最高的 10% 格子">前10%</button><button type="button" data-q="bot" title="数值最低的 10% 格子">后10%</button><button type="button" data-q="all" title="清除区间，显示全部">全部</button></span></div>
+      <div class="lg-range"><span class="lg-rv">拖动直方图选区间，或用右侧快捷按钮</span><span class="lg-qb" role="group" aria-label="区间快捷"><button type="button" data-q="top" title="数值最高的 10% 格子（与边界值相同的格子一并计入）">前10%</button><button type="button" data-q="bot" title="数值最低的 10% 格子（与边界值相同的格子一并计入）">后10%</button><button type="button" data-q="all" title="清除区间，显示全部">全部</button></span></div>
       <div class="lg-meta">${bt ? `<span class="${bt[1]}">${bt[0]}</span>` : ''}${s.scale === 'log' ? '<span>对数色阶</span>' : ''}${src ? `<span>来源：${esc(src)}</span>` : ''}</div>
       <div class="lg-hint">悬停预览，拖动锁定区间<button class="lg-clear" hidden>清除筛选</button></div>
       <div class="lg-nd"><i style="background:${APP.mods.civlenses?.NODATA || '#2a2f36'}"></i>无数据</div><div class="lg-nd"><i style="background:${APP.mods.civlenses?.NOSTATS_FILL || '#aab4bf'}"></i>台湾省、香港、澳门暂无统计数据</div>`;
@@ -418,7 +428,13 @@ function setupScale(el, res) {
     clr.hidden = !band.locked;
     const a = band.v0 === -Infinity ? 0 : lowerIdx(band.v0), b = band.v1 === Infinity ? n : upperIdx(band.v1);
     const cnt = Math.max(0, b - a);
-    if (rv) rv.textContent = cnt ? `${fmt(sv[a])} – ${fmt(sv[b - 1])}${unit ? ' ' + unit : ''} · ${cnt.toLocaleString('zh-CN')} 格（${(cnt / n * 100).toFixed(cnt / n < 0.1 ? 1 : 0)}%）` : '区间内没有格子';
+    let tie = '';
+    // 快捷「前 / 后 10%」按数值切：边界值有大量并列（如很多格都是 0）时，同值的格子一并计入，占比会超过 10%，在提示里说明
+    if (band.q && cnt) {
+      const edge = band.q === 'top' ? sv[a] : sv[b - 1], ties = upperIdx(edge) - lowerIdx(edge);
+      if (Math.abs(cnt / n - 0.1) >= 0.005) tie = `；含并列：${fmt(edge)}${unit ? ' ' + unit : ''} 有 ${ties.toLocaleString('zh-CN')} 格同值，一并计入，所以不是正好 10%`;
+    }
+    if (rv) rv.textContent = cnt ? `${fmt(sv[a])} – ${fmt(sv[b - 1])}${unit ? ' ' + unit : ''} · ${cnt.toLocaleString('zh-CN')} 格（${(cnt / n * 100).toFixed(cnt / n < 0.1 ? 1 : 0)}%）${tie}` : '区间内没有格子';
     if (!raf) raf = requestAnimationFrame(() => {
       raf = 0; if (!band || band.v0 == null) return;
       const a2 = band.v0 === -Infinity ? 0 : lowerIdx(band.v0), b2 = band.v1 === Infinity ? n : upperIdx(band.v1);
@@ -429,7 +445,7 @@ function setupScale(el, res) {
   const set = (v0, v1, locked) => {
     if (!band || band.cat) band = { prevHL: band?.prevHL ?? APP.map.highlight };
     if (v0 > v1) [v0, v1] = [v1, v0];
-    Object.assign(band, { v0, v1, locked });
+    Object.assign(band, { v0, v1, locked, q: null });
     el.querySelectorAll('.lg-qb button').forEach((b) => b.classList.remove('on'));
     paint();
     if (locked) APP.urlState?.schedule?.('state');
@@ -464,8 +480,18 @@ function setupScale(el, res) {
   if (qb) qb.onclick = (e) => {
     const b = e.target.closest('button[data-q]'); if (!b || !n) return;
     if (b.dataset.q === 'all') { clearBand(); APP.urlState?.schedule?.('state'); return; }
-    if (b.dataset.q === 'top') set(sv[Math.min(n - 1, Math.floor(n * 0.9))], Infinity, true);
-    else set(-Infinity, sv[Math.max(0, Math.ceil(n * 0.1) - 1)], true);
+    // 按排名取 10% 处的数值作边界；边界值大量并列时，改用相邻的不同数值中占比更接近 10% 的那个（同值的格子不拆开）
+    const target = n * 0.1;
+    if (b.dataset.q === 'top') {
+      const v = sv[Math.min(n - 1, Math.floor(n * 0.9))], cA = n - lowerIdx(v); // 含边界值
+      const k = upperIdx(v), cB = n - k; // 只取严格大于边界值的
+      set(cB > 0 && Math.abs(cB - target) < Math.abs(cA - target) ? sv[k] : v, Infinity, true);
+    } else {
+      const v = sv[Math.max(0, Math.ceil(n * 0.1) - 1)], cA = upperIdx(v);
+      const k = lowerIdx(v), cB = k; // 只取严格小于边界值的
+      set(-Infinity, cB > 0 && Math.abs(cB - target) < Math.abs(cA - target) ? sv[k - 1] : v, true);
+    }
+    band.q = b.dataset.q; paint(); // 记住是快捷分位，用于并列说明
     b.classList.add('on');
   };
   RANGE = { lens: APP.state.lens?.id, n, set, clear: () => clearBand(), get: () => (band && band.locked && band.v0 != null ? [band.v0, band.v1] : null) };

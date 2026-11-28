@@ -60,7 +60,28 @@ function cityMetrics() {
   for (const [k, n] of YK) M.push({ key: 'y_' + k, label: n, unit: '点', fmtV: int, yield: k, year: '随分量（本图合成）', src: '本图合成，全国合计 100,000 点（见百科「产出」）', get: (c) => c.yields?.[k] ?? null });
   return M;
 }
-const metricsOf = (level) => (level === 'prov' ? provMetrics() : cityMetrics()).filter((m) => !m.yield || noFaith(m.yield));
+// 其余全部数值列（table.json 的省 / 市表，按图层分组）：可在「指标」下拉里选，也能排序、上色
+const EXTRA = {};
+const autoFmt = (unit) => (unit === '人' ? wan : unit === '亿元' ? yuanYi : (v) => fmt(v));
+function extraMetrics(level) {
+  if (!T) return [];
+  if (EXTRA[level]) return EXTRA[level];
+  const lv = level === 'prov' ? 'province' : 'city';
+  const curated = new Set((level === 'prov' ? provMetrics() : cityMetrics()).map((m) => m.col).filter(Boolean));
+  const out = [];
+  for (const [col, c] of Object.entries(T[lv] || {})) {
+    if (curated.has(col)) continue;
+    const vs = Object.values(c.values || {}).filter((x) => x != null);
+    if (vs.length < 5 || vs.filter(isN).length / vs.length < 0.9) continue; // 文字列（来源、方法说明等）不排
+    const layer = c.layer || col.split('.')[0];
+    const ym = /(?:19|20)\d\d/.exec(col.split('.').slice(1).join('.') + ' ' + (c.label || ''));
+    out.push({ key: 'c_' + col, label: c.label || col, unit: c.unit || '', fmtV: autoFmt(c.unit), col, layer, extra: true, group: (STORE.meta(layer)?.title || layer).replace(/（.*?）/g, ''), year: ym ? ym[0] : undefined, get: (r) => tv(lv, col, r.adcode) });
+  }
+  return (EXTRA[level] = out);
+}
+const religionOn = () => !!APP?.prefs?.religion;
+const metricsOf = (level) => (level === 'prov' ? provMetrics() : cityMetrics()).filter((m) => !m.yield || noFaith(m.yield))
+  .concat(extraMetrics(level).filter((m) => religionOn() || !/^religion/.test(m.layer)));
 // 字段说明里的内部引用（meta.xxx、表号、URL 提示）不对外显示
 const cleanDesc = (d) => {
   if (!d) return '';
@@ -85,10 +106,18 @@ function rowsOf(level) {
 }
 
 // ---------- 渲染 ----------
+function pickOptions(all, cur) {
+  const opt = (x) => `<option value="${esc(x.key)}"${x.key === cur ? ' selected' : ''}>${esc(x.label)}${x.unit ? `（${esc(x.unit)}）` : ''}</option>`;
+  const groups = new Map([['常用', all.filter((x) => !x.extra)]]);
+  for (const x of all) if (x.extra) { if (!groups.has(x.group)) groups.set(x.group, []); groups.get(x.group).push(x); }
+  return [...groups].map(([g, list]) => `<optgroup label="${esc(g)} · ${list.length}">${list.map(opt).join('')}</optgroup>`).join('');
+}
 function render() {
   if (!EL) return;
   const { level, key, dir } = state;
-  const ms = metricsOf(level); const m = ms.find((x) => x.key === key) || ms[0]; state.key = m.key;
+  const all = metricsOf(level); const m = all.find((x) => x.key === key) || all[0]; state.key = m.key;
+  // 表格列：常用指标 + 当前选中的其他指标
+  const ms = all.filter((x) => !x.extra || x.key === m.key);
   const rows = rowsOf(level).map((r) => ({ ...r, cells: Object.fromEntries(ms.map((x) => [x.key, norm(x.get(r.raw))])) }));
   const val = (r) => r.cells[m.key]?.v;
   rows.sort((a, b) => { const x = val(a), y = val(b); if (x == null && y == null) return a.name.localeCompare(b.name, 'zh'); if (x == null) return 1; if (y == null) return -1; return dir === 'asc' ? x - y : y - x; });
@@ -103,6 +132,7 @@ function render() {
   const r0 = (c) => c;
   EL.querySelector('.rk-body').innerHTML = `
     <div class="rk-metric">
+      <label class="rk-pick"><span>指标</span><select aria-label="选择排行指标">${pickOptions(all, m.key)}</select></label>
       <div class="rk-mname"><b>${esc(m.label)}</b> <small>${esc(m.unit)}</small> · ${dir === 'desc' ? '从高到低' : '从低到高'}</div>
       <div class="rk-msrc"><span>年份：${esc(mm.year || '—')}</span><span title="${esc(mm.title)}">来源：${esc(mm.src || '—')}</span>${missing ? `<span class="warn">${missing} 个${level === 'prov' ? '省' : '城市'}暂无此项，排在最后</span>` : ''}</div>
       <button class="btn rk-paint" type="button">🎨 按此指标给地图上色</button>
@@ -113,7 +143,7 @@ function render() {
         <tbody>${rows.map((r) => `<tr data-ad="${r.ad}" tabindex="0"><td class="rk-rk">${r.rank ?? '—'}</td><td class="rk-nm"><span>${esc(r.name)}</span>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</td>${ms.map((x) => cell(x, r.cells[x.key])).join('')}</tr>`).join('')}</tbody>
       </table>
     </div>
-    <div class="rk-foot">点表头排序；点一行在地图上定位。≈ = 估算 / 推算值；「暂无」= 现有数据里没有这一项，不是零。年份不是 2025 的数值在单元格右下角注明。</div>`;
+    <div class="rk-foot">「指标」下拉里可选全部 ${all.length} 个数值指标；点表头切换升 / 降序；点一行在地图上定位并选中。≈ = 估算 / 推算值；「暂无」= 现有数据里没有这一项，不是零。年份不是 2025 的数值在单元格右下角注明。</div>`;
   EL.querySelectorAll('.rk-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.level === level));
 }
 
@@ -178,6 +208,7 @@ function build() {
     if (e.target.closest('.rk-paint')) { paint(); return; }
     const tr = e.target.closest('tr[data-ad]'); if (tr) locate(+tr.dataset.ad);
   });
+  EL.addEventListener('change', (e) => { const sel = e.target.closest('.rk-pick select'); if (!sel) return; state.key = sel.value; state.dir = 'desc'; render(); APP.urlState?.schedule?.('state'); });
   EL.addEventListener('keydown', (e) => { const tr = e.target.closest?.('tr[data-ad]'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); locate(+tr.dataset.ad); } });
 }
 function locate(ad) {
@@ -195,7 +226,7 @@ export async function install(app) {
   app.openRankings = open;
   if (typeof app.addEscLayer === 'function') app.addEscLayer(35, isOpen, close);
   // 分享链接里的 lens=rank:<level>:<key>
-  app.lensFactories.push((id) => { const m = /^rank:(prov|city):([\w]+)$/.exec(id); return m ? rankLens(m[1], m[2]) : null; });
+  app.lensFactories.push((id) => { const m = /^rank:(prov|city):([\w.]+)$/.exec(id); return m ? rankLens(m[1], m[2]) : null; });
   // 地址：rank=<level>:<key>:<dir>
   app.urlExtras.push({
     serialize: () => (isOpen() ? `rank=${state.level}:${state.key}:${state.dir}` : null),

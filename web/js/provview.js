@@ -56,6 +56,8 @@ const num = (x, d = 0) => (x == null || !isFinite(x) ? '—' : Number(x).toLocal
 const isPhone = () => window.matchMedia('(max-width: 720px)').matches;
 function popShort(v) { if (v == null) return '—'; if (v >= 1e8) return num(v / 1e8, 2) + '亿'; if (v >= 1e4) return num(v / 1e4, v >= 1e6 ? 0 : 1) + '万'; return num(v); }
 function gdpFmt(v) { if (v == null) return '—'; return v >= 1e4 ? num(v / 1e4, 2) + ' 万亿元' : num(v, 0) + ' 亿元'; }
+// 金币格显示真实 GDP（亿元 → 万亿元），不让「1.1万」点数被读成金额
+function gdpYuan(v) { return v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿元' : num(v, 0) + ' 亿元'; }
 function yfmt(v) { return v == null ? '—' : v >= 10 ? num(v, 0) : num(v, 1); }
 function pctFmt(s) { if (s == null) return '—'; const p = s * 100; return (p >= 10 ? p.toFixed(1) : p >= 1 ? p.toFixed(1) : p >= 0.1 ? p.toFixed(2) : p > 0 ? '<0.1' : '0') + '%'; }
 function shortName(n) { return String(n || '').replace(/(壮族|回族|维吾尔)?自治区$|特别行政区$|省$|市$/, ''); }
@@ -347,11 +349,11 @@ function render(tableFailed = false) {
     const tiles = YIELDS.filter(([k]) => noFaith(k)).map(([k, l, ic, col]) => {
       const v = p.yields?.[k], sh = p.share?.[k], pc = p.perCapitaVsNational?.[k];
       const r = rankOf((a) => byProv.get(a)?.yields?.[k], ad);
-      return `<div class="pv-y${strongest === k ? ' best' : ''}" style="--yc:${col}" title="${esc(l)}：${esc(pm[k] || '')}"><span class="pv-y-ic">${ic}</span><b>${yfmt(v)}</b><span class="pv-y-l">${l}</span>
+      return `<div class="pv-y${strongest === k ? ' best' : ''}" style="--yc:${col}" title="${esc(l)}：${esc(pm[k] || '')}"><span class="pv-y-ic">${ic}</span><b>${k === 'gold' && p.gdp?.value != null ? esc(gdpYuan(p.gdp.value)) : yfmt(v) + '<small class="pv-y-u"> 点</small>'}</b><span class="pv-y-l">${l}${k === 'gold' && p.gdp?.value != null ? ` <small>${yfmt(v)} 点</small>` : ''}</span>
         <span class="pv-y-bar"><i style="width:${Math.min(100, (sh || 0) / 0.15 * 100).toFixed(1)}%"></i></span>
         <span class="pv-y-s">全国 ${pctFmt(sh)}</span>${pc != null ? `<span class="pv-chip ${pc >= 1.25 ? 'hi' : pc <= 0.75 ? 'lo' : ''}" title="人均产出 ÷ 全国人均">人均×${pc >= 10 ? Math.round(pc) : (+pc).toPrecision(2)}</span>` : ''}${r ? `<span class="pv-y-r">第 ${r.k} / ${r.of}</span>` : ''}</div>`;
     }).join('');
-    body += sec('⬡', '产出 · 全国排名', `<div class="pv-yields">${tiles}</div><div class="pv-tiny">点数：全国大陆每项合计 100,000 点；份额条满格 = 15%。${esc(pm.gold || '')}。</div>`);
+    body += sec('⬡', '产出 · 全国排名', `<div class="pv-yields">${tiles}</div><div class="pv-tiny">金币格显示 2025 年 GDP 真实金额；其余为产出点（积分，全国大陆每项合计 100,000 点，不是金额或实物量）；份额条满格 = 15%。${esc(pm.gold || '')}。</div>`);
   }
 
   // 民生

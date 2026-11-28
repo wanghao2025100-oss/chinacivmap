@@ -1031,7 +1031,6 @@ export async function install(app) {
         }
         todo.push([ix, iy, c]);
       }
-      trimLRU(needed);
       ctx.fillStyle = MIST_SOLID; ctx.fillRect(0, 0, map.W, map.H);
       if (noFb) { // 没有任何缓存可借的块：先用平面底色顶上
         const vis = map._vis;
@@ -1049,6 +1048,7 @@ export async function install(app) {
       };
       for (const [, c, kbx, jx, jy] of fbs.values()) blitChunk(c, kbx, jx, jy);
       for (const [ix, iy, c] of todo) if (c) blitChunk(c, kb, ix, iy);
+      trimLRU(needed); // 画完再淘汰：被淘汰的块可能正被用作上面的回退
       drawMist(ctx, map);
       // 视角着色
       const mode = modeOf();

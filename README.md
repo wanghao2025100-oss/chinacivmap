@@ -22,7 +22,7 @@ It is a Chinese counterpart of Andrej Karpathy's [USA Civilization](https://karp
 |---|---|
 | ![City view](screenshots/city-shanghai.png) | ![Province view](screenshots/province-guangdong.png) |
 
-| County names on zoom (Hangzhou area) | Change over time (county population, 2010 → 2020) |
+| County names on zoom (Hangzhou area) | Change over time (county population, 2020 → 2025) |
 |---|---|
 | ![Place names](screenshots/labels-hangzhou.png) | ![Timeline](screenshots/timeline-population.png) |
 
@@ -33,8 +33,8 @@ What you can do on the site:
 - Read the six yields as real quantities in the top bar (2025 grain output, secondary-industry value added, R&D spending, …); the points behind the rankings are explained in the Almanac.
 - Search cities, counties and provinces (Chinese, pinyin initials or full pinyin), share a view by URL, or export a 1600×900 image.
 - Zoom in for more place names: province names at the national scale, prefecture-level city names further in, then every county / district name. Labels are placed only inside the viewport, with collision detection against each other, the city banners and the other map labels (toggle: Layers → Place names).
-- Compare years with the **Change over time** lenses (population 2000 / 2010 / 2020 censuses + end-2025; GDP 2023–2025): drag or play the year slider, switch between value, absolute change and percent change, at county, prefecture or province level. The colour scale is shared across years so frames are directly comparable.
-- Open the **Rankings** drawer (sortable province / city tables that can paint the map), play the **daily guessing game** and the city duel, or check estimated **high-speed-rail travel times** to Beijing, Shanghai, Guangzhou and Chengdu (an estimate on the OpenStreetMap rail network, not a timetable).
+- Compare years with the **Change over time** lenses (population: 2020 census → end-2025; GDP: 2024–2025 for counties and prefectures, 2023–2025 for provinces): drag or play the year slider, switch between value, absolute change and percent change, at county, prefecture or province level. The colour scale is shared across years so frames are directly comparable.
+- Open the **Rankings** page from the top bar (all 31 provinces and every city; pick any numeric indicator, sort by any column, click a row to fly there, paint the map by the indicator; year and source shown for each), play the **daily guessing game** and the city duel, or check estimated **high-speed-rail travel times** to Beijing, Shanghai, Guangzhou and Chengdu (an estimate on the OpenStreetMap rail network, not a timetable).
 
 ### Data sources
 
@@ -125,7 +125,7 @@ The repository is about 95 MB, mostly JSON data (`data/` ≈ 47 MB, `web/data/` 
 |---|---|
 | ![城市视图](screenshots/city-shanghai.png) | ![省视图](screenshots/province-guangdong.png) |
 
-| 放大后的区县地名（杭州一带） | 时间对比（区县人口变化率，2010 → 2020） |
+| 放大后的区县地名（杭州一带） | 时间对比（区县人口变化率，2020 → 2025） |
 |---|---|
 | ![地名](screenshots/labels-hangzhou.png) | ![时间对比](screenshots/timeline-population.png) |
 
@@ -136,8 +136,8 @@ The repository is about 95 MB, mostly JSON data (`data/` ≈ 47 MB, `web/data/` 
 - 在顶栏看六项产出对应的真实数量（2025 年粮食产量、第二产业增加值、R&D 经费……）；排行用的「点数」在百科里有说明。
 - 搜索城市、区县、省份（支持汉字、拼音首字母、全拼），用链接分享当前视图，或导出 1600×900 图片。
 - 随缩放显示更多地名：全国看省名，放大后显示地级市名，再放大显示全部区县名。只排视口内的地名，并与城市横幅、其他地图标注互相避让、不重叠（「图层 → 地名（随缩放）」可关闭）。
-- 用「时间对比」视角看变化：人口（2000 / 2010 / 2020 三次普查与 2025 年末）、GDP（2023–2025）。拖动或播放年份滑块，可切换数值、变化量、变化率，按区县、地级市或省上色；各年份共用一个色阶，切换年份颜色可直接比较。
-- 打开「排行」抽屉（省 / 城市可排序表格，可按指标给地图上色），玩「每日一猜」和城市对决，或查看到北京、上海、广州、成都的**高铁通达时间（估算）**（基于 OpenStreetMap 铁路线网推算，不是时刻表）。
+- 用「时间对比」视角看变化：人口（2020 七普 → 2025 年末）、GDP（区县 / 地级市 2024–2025，省 2023–2025）。拖动或播放年份滑块，可切换数值、变化量、变化率，按区县、地级市或省上色；各年份共用一个色阶，切换年份颜色可直接比较。
+- 从顶栏打开「排行」（31 个省级单位与全部城市两个榜；可选任意数值指标，点表头升降序，点一行飞到地图并选中，可按指标给地图上色，每个指标注明年份与来源），玩「每日一猜」和城市对决，或查看到北京、上海、广州、成都的**高铁通达时间（估算）**（基于 OpenStreetMap 铁路线网推算，不是时刻表）。
 
 ### 数据来源
 
