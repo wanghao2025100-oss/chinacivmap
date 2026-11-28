@@ -85,6 +85,9 @@ export function setLang(code) {
 }
 // 大数：汉字圈用 万 / 亿，其他语言 K / M / B；unit 若以 万 / 亿 / 千 开头（「万人」「亿元」），非汉字圈先乘回去
 const BIG = { zh: ['万', '亿'], 'zh-Hant': ['萬', '億'], ja: ['万', '億'], ko: ['만', '억'] };
+// 西 / 法 / 俄等用小数逗号（1,5 M），英文与汉字圈保持小数点
+const DEC_COMMA = ['es', 'fr', 'ru'].includes(LANG);
+const fx = (v, d) => { const r = v.toFixed(d); return DEC_COMMA ? r.replace('.', ',') : r; };
 export function bigNum(x, unit = '') {
   if (x == null || !isFinite(x)) return { s: '—', unit: t(unit) };
   let u = unit || '';
@@ -93,19 +96,19 @@ export function bigNum(x, unit = '') {
   let s;
   if (CJK) {
     const [w, y] = BIG[LANG];
-    if (a >= 1e8) s = (x / 1e8).toFixed(a >= 1e9 ? 1 : 2) + y;
-    else if (a >= 1e4) s = (x / 1e4).toFixed(a >= 1e5 ? 0 : 1) + w;
+    if (a >= 1e8) s = fx(x / 1e8, a >= 1e9 ? 1 : 2) + y;
+    else if (a >= 1e4) s = fx(x / 1e4, a >= 1e5 ? 0 : 1) + w;
   } else {
-    if (a >= 1e12) s = (x / 1e12).toFixed(a >= 1e13 ? 1 : 2) + 'T';
-    else if (a >= 1e9) s = (x / 1e9).toFixed(a >= 1e10 ? 1 : 2) + 'B';
-    else if (a >= 1e6) s = (x / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M';
-    else if (a >= 1e4) s = (x / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K';
+    if (a >= 1e12) s = fx(x / 1e12, a >= 1e13 ? 1 : 2) + 'T';
+    else if (a >= 1e9) s = fx(x / 1e9, a >= 1e10 ? 1 : 2) + 'B';
+    else if (a >= 1e6) s = fx(x / 1e6, a >= 1e7 ? 1 : 2) + 'M';
+    else if (a >= 1e4) s = fx(x / 1e3, a >= 1e5 ? 0 : 1) + 'K';
   }
   if (!s) {
     if (a >= 100) s = Math.round(x).toLocaleString(LOCALE);
-    else if (a >= 1) s = x.toFixed(1).replace(/\.0$/, '');
+    else if (a >= 1) s = fx(x, 1).replace(/[.,]0$/, '');
     else if (a === 0) s = '0';
-    else s = x.toPrecision(2);
+    else s = DEC_COMMA ? String(+x.toPrecision(2)).replace('.', ',') : x.toPrecision(2);
   }
   return { s, unit: u ? t(u) : '' };
 }

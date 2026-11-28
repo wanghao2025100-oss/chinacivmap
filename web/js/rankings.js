@@ -6,7 +6,7 @@
 //   · 地址：rank=<prov|city>:<指标>:<asc|desc>（排行榜打开时）；上色视角走 lens=rank:…，分享链接可直接复原。
 // 本模块给 app 增加：app.openRankings(level?, key?, dir?)。
 import { fmt } from './scales.js';
-import { t, pn, dn, isZh, bigNum, LOCALE } from './i18n.js';
+import { t, pn, dn, isZh, bigNum, LOCALE, CJK } from './i18n.js';
 import { noFaith } from './prefs.js';
 
 let APP = null, STORE = null, EL = null;
@@ -65,7 +65,29 @@ function cityMetrics() {
   return M;
 }
 // 其余全部数值列（table.json 的省 / 市表，按图层分组）：可在「指标」下拉里选，也能排序、上色
+// 单位括号：汉字圈用全角（），其他语言用半角 ( ) 加空格
+const unitPar = (u) => (CJK ? `（${u}）` : ` (${u})`);
 const EXTRA = {};
+// 不进排行榜「指标」下拉的列：内部辅助字段（数据年份、抽样人数、标志位、核对用比值、游戏内城区打分 / 市民分类），
+// 以及已有官方值的低置信度估算 / 模型摊分重复项
+const RANK_HIDE = new Set([
+  'census.empSample', 'census.sexRatio', 'census.occSample', 'census.autonomous', 'census.sciOneIn', 'census.gb_avgYears3p',
+  'culture.historicCityFlag', 'economy.cityGdpSumRatio', 'economy.cityGdpSumRatio2025', 'energy.capMappedMW',
+  'cities.tier2025', 'cities.tierRank2025', 'cities.districtCount', 'civ.districtCount',
+  'population.popLatest', 'livelihood.incomeEst', 'livelihood.consumptionEst', 'science.rdModel2025',
+]);
+const rankHidden = (level, col) => RANK_HIDE.has(col)
+  || /(?<!Per)Year$/.test(col) // economy.sectorYear、livelihood.incomeYear… 是「数据年份」，不是指标（tcPerYear 除外）
+  || /^cities\.d_|^census\.cit_/.test(col) // 城区选址打分、市民分类：游戏内部量
+  || (level === 'prov' && /^agriculture\.\w+Model$/.test(col)); // 省级已有统计局产量，格网汇总的模型值不再单列
+// 难懂的字段名换成说明性名称（只改显示）
+const RANK_LABEL = {
+  'economy.gdpGrowthNominal': t('GDP 名义增速 2024'), 'economy.gdpGrowthNominal2025': t('GDP 名义增速 2025'),
+  'hazards.aridity': t('干燥度指数（De Martonne，越小越干）'), 'census.minorityDiversity': t('少数民族多样性指数（Simpson，0–1，越大越多样）'),
+  'science.natureIndexShare': t('Nature Index 科研产出份额'),
+  'hazards.landslideSusc': t('滑坡易发性（1–5 级）'), 'hazards.riskTotal': t('综合灾害指数（0–1）'),
+  'energy.elecSelfSufficiency2024': t('电力自给率（发电量 ÷ 用电量，2024）'), 'mining.osmQuarries': t('采石场 / 矿井（OSM，未标矿种）'),
+};
 const autoFmt = (unit) => (unit === '人' ? wan : unit === '亿元' ? yuanYi : isZh ? (v) => fmt(v) : (v) => bigNum(v, unit).s);
 // 图层名（manifest layers[].title）去掉括号里的说明，作下拉分组名
 const groupName = (title) => (isZh ? title.replace(/（.*?）/g, '') : t(title).replace(/（.*?）|\s*\([^)]*\)/g, '').trim());
@@ -76,12 +98,12 @@ function extraMetrics(level) {
   const curated = new Set((level === 'prov' ? provMetrics() : cityMetrics()).map((m) => m.col).filter(Boolean));
   const out = [];
   for (const [col, c] of Object.entries(T[lv] || {})) {
-    if (curated.has(col)) continue;
+    if (curated.has(col) || rankHidden(level, col)) continue;
     const vs = Object.values(c.values || {}).filter((x) => x != null);
     if (vs.length < 5 || vs.filter(isN).length / vs.length < 0.9) continue; // 文字列（来源、方法说明等）不排
     const layer = c.layer || col.split('.')[0];
     const ym = /(?:19|20)\d\d/.exec(col.split('.').slice(1).join('.') + ' ' + (c.label || ''));
-    out.push({ key: 'c_' + col, label: c.label ? t(c.label) : col, unit: c.unit || '', fmtV: autoFmt(c.unit), col, layer, extra: true, group: groupName(STORE.meta(layer)?.title || layer), year: ym ? ym[0] : undefined, get: (r) => tv(lv, col, r.adcode) });
+    out.push({ key: 'c_' + col, label: RANK_LABEL[col] || (c.label ? t(c.label) : col), unit: c.unit || '', fmtV: autoFmt(c.unit), col, layer, extra: true, group: groupName(STORE.meta(layer)?.title || layer), year: ym ? ym[0] : undefined, get: (r) => tv(lv, col, r.adcode) });
   }
   return (EXTRA[level] = out);
 }
@@ -114,7 +136,7 @@ function rowsOf(level) {
 
 // ---------- 渲染 ----------
 function pickOptions(all, cur) {
-  const opt = (x) => `<option value="${esc(x.key)}"${x.key === cur ? ' selected' : ''}>${esc(x.label)}${x.unit ? `（${esc(dispUnit(x.unit))}）` : ''}</option>`;
+  const opt = (x) => `<option value="${esc(x.key)}"${x.key === cur ? ' selected' : ''}>${esc(x.label)}${x.unit ? unitPar(esc(dispUnit(x.unit))) : ''}</option>`;
   const groups = new Map([[t('常用'), all.filter((x) => !x.extra)]]);
   for (const x of all) if (x.extra) { if (!groups.has(x.group)) groups.set(x.group, []); groups.get(x.group).push(x); }
   return [...groups].map(([g, list]) => `<optgroup label="${esc(g)} · ${list.length}">${list.map(opt).join('')}</optgroup>`).join('');
@@ -146,7 +168,7 @@ function render() {
     </div>
     <div class="rk-scroll" tabindex="0" aria-label="${t('排行表，可横向滚动')}">
       <table class="rk-t">
-        <thead><tr><th class="rk-rk">${t('名次')}</th><th class="rk-nm">${level === 'prov' ? t('省区市') : t('城市')}</th>${ms.map((x) => { const xm = metaOf(level, x); return `<th class="n${x.key === m.key ? ' on' : ''}" data-key="${x.key}" aria-sort="${x.key === m.key ? (dir === 'desc' ? 'descending' : 'ascending') : 'none'}" title="${esc(`${x.label}（${dispUnit(x.unit)}）\n${t('年份：{v}', { v: xm.year })}\n${t('来源：{v}', { v: xm.src })}`)}"><button type="button">${esc(x.label)}${x.key === m.key ? (dir === 'desc' ? ' ▼' : ' ▲') : ''}</button><small>${esc(dispUnit(x.unit))}</small></th>`; }).join('')}</tr></thead>
+        <thead><tr><th class="rk-rk">${t('名次')}</th><th class="rk-nm">${level === 'prov' ? t('省区市') : t('城市')}</th>${ms.map((x) => { const xm = metaOf(level, x); return `<th class="n${x.key === m.key ? ' on' : ''}" data-key="${x.key}" aria-sort="${x.key === m.key ? (dir === 'desc' ? 'descending' : 'ascending') : 'none'}" title="${esc(`${x.label}${unitPar(dispUnit(x.unit))}\n${t('年份：{v}', { v: xm.year })}\n${t('来源：{v}', { v: xm.src })}`)}"><button type="button">${esc(x.label)}${x.key === m.key ? (dir === 'desc' ? ' ▼' : ' ▲') : ''}</button><small>${esc(dispUnit(x.unit))}</small></th>`; }).join('')}</tr></thead>
         <tbody>${rows.map((r) => `<tr data-ad="${r.ad}" tabindex="0"><td class="rk-rk">${r.rank ?? '—'}</td><td class="rk-nm"><span>${esc(pn(r.name))}</span>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</td>${ms.map((x) => cell(x, r.cells[x.key])).join('')}</tr>`).join('')}</tbody>
       </table>
     </div>
