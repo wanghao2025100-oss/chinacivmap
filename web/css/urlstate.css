@@ -5,7 +5,7 @@
   --us-gold: #c9a45c;
   --us-gold-b: #ecd08e;
   --us-line: rgba(201, 164, 92, .55);
-  --us-serif: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --us-serif: "Noto Serif SC", Georgia, "Palatino Linotype", "Songti SC", "SimSun", serif;
 }
 
 /* 顶栏「分享」按钮（main 的 #btn-share）打开时 */
@@ -76,6 +76,7 @@
   padding: 6px 14px; border-radius: 16px; font-family: var(--us-serif); font-size: 13.5px; color: var(--us-ink);
   background: rgba(12, 18, 26, .94); border: 1px solid var(--us-line); box-shadow: 0 4px 16px rgba(0, 0, 0, .5);
   opacity: 0; transition: opacity .18s, transform .18s; white-space: nowrap;
+  max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; /* 译文较长时不撑出屏幕 */
 }
 #us-toast.on { opacity: 1; transform: translate(-50%, 0); }
 #us-toast b { color: var(--us-gold-b); }

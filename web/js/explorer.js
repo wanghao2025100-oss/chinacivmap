@@ -1,12 +1,13 @@
 // 数据探索器：任意县 / 地级 / 省级列 → 可排序筛选的表格 + 散点图，与主地图联动。
 // 数据全部来自 data/table.json（由 pipeline/90-bundle.mjs 从 data/layers/*.json 的 county/city/province 列打包）。
 import { fmt, makeScale } from './scales.js';
+import { t, pn, dn, LOCALE } from './i18n.js';
 
 const ROW_H = 26, HEAD_H = 34;
 const LEVELS = {
-  county: { label: '县级', word: '县', kind: 'county', res: '县级数值：每个区县一行；上图时该县所有格涂同一颜色（不是 25 km 格点分辨率）。' },
-  city: { label: '地级', word: '市', kind: 'city', res: '地级数值：每个地级单位（含直辖市整体、自治州、盟、省直辖县）一行；上图时该市所有格同色。' },
-  province: { label: '省级', word: '省', kind: 'province', res: '省级数值：每个省级单位一行；上图时整省同色，省内差异不可见。' },
+  county: { label: t('县级'), word: '县', kind: 'county', res: t('县级数值：每个区县一行；上图时该县所有格涂同一颜色（不是 25 km 格点分辨率）。') },
+  city: { label: t('地级'), word: '市', kind: 'city', res: t('地级数值：每个地级单位（含直辖市整体、自治州、盟、省直辖县）一行；上图时该市所有格同色。') },
+  province: { label: t('省级'), word: '省', kind: 'province', res: t('省级数值：每个省级单位一行；上图时整省同色，省内差异不可见。') },
 };
 const DEF = { x: ['population.pop2020', 'civ.gold'], y: ['economy.gdp2025', 'civ.yieldTotal'] };
 const LS_KEY = 'chinaciv.explorer.v1';
@@ -30,7 +31,7 @@ export async function install(a) {
   app = a; store = a.store;
   const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'css/explorer.css'; document.head.appendChild(link);
   loadPrefs();
-  app.topButtons('探索', '数据探索器：任意县 / 市 / 省数据列 → 表格 + 散点图，联动地图', () => toggle());
+  app.topButtons(t('探索'), t('数据探索器：任意县 / 市 / 省数据列 → 表格 + 散点图，联动地图'), () => toggle());
   app.onHexClick.push((i) => { if (S.open && T) selectFromHex(i); return false; });
   window.addEventListener('resize', () => { if (S.open && T) { renderHead(); drawScatter(); renderRows(); } });
 }
@@ -54,8 +55,8 @@ async function toggle(force) {
   insetMap();
   if (!T) {
     els.body.classList.add('loading');
-    els.status.textContent = '正在载入表格数据…';
-    try { T = await store.loadTable(); } catch (e) { els.status.textContent = '表格载入失败：' + e.message; return; }
+    els.status.textContent = t('正在载入表格数据…');
+    try { T = await store.loadTable(); } catch (e) { els.status.textContent = t('表格载入失败：{msg}', { msg: e.message }); return; }
     els.body.classList.remove('loading');
   }
   setLevel(S.level, true);
@@ -78,25 +79,25 @@ function build() {
   root.id = 'explorer'; root.className = 'hidden';
   root.innerHTML = `
   <div class="ex-head">
-    <b class="ex-title">数据探索器</b>
+    <b class="ex-title">${t('数据探索器')}</b>
     <div class="ex-tabs">${Object.entries(LEVELS).map(([k, L]) => `<button data-lv="${k}">${L.label}<small></small></button>`).join('')}</div>
     <span class="ex-sp"></span>
-    <button class="ex-ic ex-min" title="收起 / 展开">▾</button>
-    <button class="ex-ic ex-close" title="关闭">×</button>
+    <button class="ex-ic ex-min" title="${t('收起 / 展开')}">▾</button>
+    <button class="ex-ic ex-close" title="${t('关闭')}">×</button>
   </div>
   <div class="ex-body">
     <div class="ex-axes">
-      <div class="ex-axis"><span class="ex-ax">X</span><button class="ex-pick" data-ax="x"></button><label class="ex-chk"><input type="checkbox" data-log="x">对数</label><button class="ex-btn gold" data-map="x" title="按 X 列给主地图着色">在地图上显示</button></div>
-      <div class="ex-axis"><span class="ex-ax">Y</span><button class="ex-pick" data-ax="y"></button><label class="ex-chk"><input type="checkbox" data-log="y">对数</label><button class="ex-btn" data-map="y" title="按 Y 列给主地图着色">上图</button></div>
-      <div class="ex-axis ex-tools"><button class="ex-btn" data-act="swap" title="交换 X / Y">⇄ 交换</button><button class="ex-btn" data-act="add" title="向表格添加列（含文本列）">＋ 添加列</button><button class="ex-btn" data-act="csv" title="下载当前筛选与排序后的表格">CSV 下载</button></div>
+      <div class="ex-axis"><span class="ex-ax">X</span><button class="ex-pick" data-ax="x"></button><label class="ex-chk"><input type="checkbox" data-log="x">${t('对数')}</label><button class="ex-btn gold" data-map="x" title="${t('按 X 列给主地图着色')}">${t('在地图上显示')}</button></div>
+      <div class="ex-axis"><span class="ex-ax">Y</span><button class="ex-pick" data-ax="y"></button><label class="ex-chk"><input type="checkbox" data-log="y">${t('对数')}</label><button class="ex-btn" data-map="y" title="${t('按 Y 列给主地图着色')}">${t('上图')}</button></div>
+      <div class="ex-axis ex-tools"><button class="ex-btn" data-act="swap" title="${t('交换 X / Y')}">⇄ ${t('交换')}</button><button class="ex-btn" data-act="add" title="${t('向表格添加列（含文本列）')}">＋ ${t('添加列')}</button><button class="ex-btn" data-act="csv" title="${t('下载当前筛选与排序后的表格')}">${t('CSV 下载')}</button></div>
     </div>
     <div class="ex-meta"></div>
     <div class="ex-plot"><canvas></canvas><div class="ex-stat"></div><div class="ex-tip hidden"></div></div>
     <div class="ex-filter">
-      <input type="search" class="ex-q" placeholder="筛选名称 / 上级…">
-      <select class="ex-prov"><option value="">全部省份</option></select>
+      <input type="search" class="ex-q" placeholder="${t('筛选名称 / 上级…')}">
+      <select class="ex-prov"><option value="">${t('全部省份')}</option></select>
       <span class="ex-rng">X ≥ <input class="ex-xmin" inputmode="decimal"> ≤ <input class="ex-xmax" inputmode="decimal"></span>
-      <label class="ex-chk"><input type="checkbox" class="ex-both">仅 X、Y 都有值</label>
+      <label class="ex-chk"><input type="checkbox" class="ex-both">${t('仅 X、Y 都有值')}</label>
     </div>
     <div class="ex-status"></div>
     <div class="ex-table"><div class="ex-thead"></div><div class="ex-tbody"></div></div>
@@ -112,11 +113,11 @@ function build() {
   $('.ex-close').onclick = () => close();
   $('.ex-min').onclick = () => { S.min = !S.min; root.classList.toggle('min', S.min); if (!S.min) { drawScatter(); renderRows(); } };
   root.querySelectorAll('[data-lv]').forEach((b) => b.onclick = () => setLevel(b.dataset.lv));
-  root.querySelectorAll('.ex-pick').forEach((b) => b.onclick = () => openPicker({ title: `选择 ${b.dataset.ax.toUpperCase()} 轴列（仅数值列）`, numericOnly: true, current: S[b.dataset.ax][S.level], onPick: (k) => { S[b.dataset.ax][S.level] = k; savePrefs(); refreshAll(); } }));
+  root.querySelectorAll('.ex-pick').forEach((b) => b.onclick = () => openPicker({ title: t('选择 {ax} 轴列（仅数值列）', { ax: b.dataset.ax.toUpperCase() }), numericOnly: true, current: S[b.dataset.ax][S.level], onPick: (k) => { S[b.dataset.ax][S.level] = k; savePrefs(); refreshAll(); } }));
   root.querySelectorAll('[data-log]').forEach((c) => c.onchange = () => { S[c.dataset.log === 'x' ? 'logX' : 'logY'] = c.checked; savePrefs(); drawScatter(); });
   root.querySelectorAll('[data-map]').forEach((b) => b.onclick = () => showOnMap(S[b.dataset.map][S.level], b.dataset.map === 'x' ? S.logX : S.logY));
   $('[data-act="swap"]').onclick = () => { const l = S.level; [S.x[l], S.y[l]] = [S.y[l], S.x[l]]; [S.logX, S.logY] = [S.logY, S.logX]; savePrefs(); refreshAll(); };
-  $('[data-act="add"]').onclick = () => openPicker({ title: '向表格添加列', numericOnly: false, onPick: (k) => { const a = S.extra[S.level]; if (!a.includes(k)) a.push(k); savePrefs(); refreshAll(); } });
+  $('[data-act="add"]').onclick = () => openPicker({ title: t('向表格添加列'), numericOnly: false, onPick: (k) => { const a = S.extra[S.level]; if (!a.includes(k)) a.push(k); savePrefs(); refreshAll(); } });
   $('[data-act="csv"]').onclick = downloadCSV;
   els.q.oninput = () => { S.q = els.q.value.trim(); recompute(); };
   els.prov.onchange = () => { S.prov = els.prov.value; recompute(); };
@@ -148,17 +149,17 @@ function units(level = S.level) {
   const H = (m, ad) => m.get(ad) || [];
   if (level === 'county') {
     list = store.counties.map((c) => {
-      const cn = store.cityName(c.city), pn = store.provName(c.prov);
+      const cn = store.cityName(c.city), pv = store.provName(c.prov);
       const own = H(store.hexesOfCounty, c.adcode);
       // 面积小于一格的市辖区没有自己的格子：用县政府驻地附近的格子做定位（只用于高亮 / 飞往，不参与上图着色）
       let hexes = own, approx = false;
       if (!own.length && app.map && isFinite(c.lon)) { const [x, y] = app.map.lonlat2s(c.lon, c.lat), i = app.map.hexAt(x, y); if (i >= 0) { hexes = [i]; approx = true; } }
-      return { ad: String(c.adcode), num: c.adcode, name: c.name, parent: cn && cn !== pn ? `${pn} · ${cn}` : pn, prov: c.prov, hexes, own, approx };
+      return { ad: String(c.adcode), num: c.adcode, name: c.name, dname: pn(c.name), parent: cn && cn !== pv ? `${pn(pv)} · ${pn(cn)}` : pn(pv), prov: c.prov, hexes, own, approx };
     });
   } else if (level === 'city') {
-    list = Object.values(g.cities).sort((a, b) => a.adcode - b.adcode).map((c) => ({ ad: String(c.adcode), num: c.adcode, name: c.name, parent: c.provName || store.provName(c.prov), prov: c.prov, hexes: H(store.hexesOfCity, c.adcode) }));
+    list = Object.values(g.cities).sort((a, b) => a.adcode - b.adcode).map((c) => ({ ad: String(c.adcode), num: c.adcode, name: c.name, dname: pn(c.name), parent: pn(c.provName || store.provName(c.prov)), prov: c.prov, hexes: H(store.hexesOfCity, c.adcode) }));
   } else {
-    list = Object.values(g.provinces).sort((a, b) => a.adcode - b.adcode).map((p) => ({ ad: String(p.adcode), num: p.adcode, name: p.name, parent: '', prov: p.adcode, hexes: H(store.hexesOfProv, p.adcode) }));
+    list = Object.values(g.provinces).sort((a, b) => a.adcode - b.adcode).map((p) => ({ ad: String(p.adcode), num: p.adcode, name: p.name, dname: pn(p.name), parent: '', prov: p.adcode, hexes: H(store.hexesOfProv, p.adcode) }));
   }
   return (unitsCache[level] = list);
 }
@@ -168,7 +169,8 @@ function catalog(level = S.level) {
   const cols = Object.entries(T[level] || {}).map(([key, c]) => {
     const vs = Object.values(c.values || {});
     let nNum = 0, nAny = 0; for (const v of vs) { if (v == null || v === '') continue; nAny++; if (isNum(v)) nNum++; }
-    return { key, label: c.label || key, unit: c.unit || '', desc: c.desc || '', layer: c.layer, numeric: nNum > 0 && nNum >= nAny * 0.9, n: nAny, layerTitle: store.meta(c.layer)?.title || c.layer };
+    // label / desc / layerTitle：显示用译文；zl / zd：中文原文（判断「模型 / 估算」、搜索中文）
+    return { key, label: c.label ? t(c.label) : key, zl: c.label || key, unit: c.unit || '', desc: c.desc ? t(c.desc) : '', zd: c.desc || '', layer: c.layer, numeric: nNum > 0 && nNum >= nAny * 0.9, n: nAny, layerTitle: store.meta(c.layer)?.title ? t(store.meta(c.layer).title) : c.layer };
   }).sort((a, b) => (order.get(a.layer) ?? 99) - (order.get(b.layer) ?? 99));
   const byKey = new Map(cols.map((c) => [c.key, c]));
   return (catCache[level] = { cols, byKey });
@@ -201,18 +203,18 @@ function setLevel(level, first) {
   if (!first && level === S.level) return;
   S.level = level; S.sel = -1; S.hover = -1; setMapHighlight(null);
   ensureAxes(); savePrefs();
-  root.querySelectorAll('[data-lv]').forEach((b) => { b.classList.toggle('on', b.dataset.lv === level); b.querySelector('small').textContent = units(b.dataset.lv).length.toLocaleString('zh-CN'); });
+  root.querySelectorAll('[data-lv]').forEach((b) => { b.classList.toggle('on', b.dataset.lv === level); b.querySelector('small').textContent = units(b.dataset.lv).length.toLocaleString(LOCALE); });
   // 省份筛选
   const provs = Object.values(store.grid.provinces).sort((a, b) => a.adcode - b.adcode);
-  els.prov.innerHTML = `<option value="">全部省份</option>` + provs.map((p) => `<option value="${p.adcode}">${esc(p.name)}</option>`).join('');
+  els.prov.innerHTML = `<option value="">${t('全部省份')}</option>` + provs.map((p) => `<option value="${p.adcode}">${esc(pn(p.name))}</option>`).join('');
   els.prov.value = S.prov; els.prov.disabled = level === 'province';
   refreshAll();
 }
 function refreshAll() {
   ensureAxes();
   const l = S.level, cx = col(S.x[l]), cy = col(S.y[l]);
-  root.querySelector('[data-ax="x"]').innerHTML = cx ? `${esc(cx.label)}${cx.unit ? `<small>${esc(cx.unit)}</small>` : ''}` : '（无数值列）';
-  root.querySelector('[data-ax="y"]').innerHTML = cy ? `${esc(cy.label)}${cy.unit ? `<small>${esc(cy.unit)}</small>` : ''}` : '（无数值列）';
+  root.querySelector('[data-ax="x"]').innerHTML = cx ? `${esc(cx.label)}${cx.unit ? `<small>${esc(t(cx.unit))}</small>` : ''}` : t('（无数值列）');
+  root.querySelector('[data-ax="y"]').innerHTML = cy ? `${esc(cy.label)}${cy.unit ? `<small>${esc(t(cy.unit))}</small>` : ''}` : t('（无数值列）');
   root.querySelector('[data-log="x"]').checked = S.logX; root.querySelector('[data-log="y"]').checked = S.logY;
   els.both.checked = S.onlyBoth; els.q.value = S.q; els.xmin.value = S.xmin; els.xmax.value = S.xmax;
   renderMeta();
@@ -226,7 +228,7 @@ function recompute() {
   for (let k = 0; k < U.length; k++) {
     const u = U[k];
     if (prov && u.prov !== prov) continue;
-    if (q && !(u.name.toLowerCase().includes(q) || u.parent.toLowerCase().includes(q) || u.ad.startsWith(q))) continue;
+    if (q && !(u.name.toLowerCase().includes(q) || u.dname.toLowerCase().includes(q) || u.parent.toLowerCase().includes(q) || u.ad.startsWith(q))) continue;
     if ((lo > -Infinity || hi < Infinity) && !(X[k] != null && X[k] >= lo && X[k] <= hi)) continue;
     if (S.onlyBoth && (X[k] == null || Y[k] == null)) continue;
     out.push(k);
@@ -235,39 +237,43 @@ function recompute() {
   const { key, dir } = S.sort;
   const tc = tableCols();
   let get;
-  if (key === '@name') get = (k) => U[k].name; else if (key === '@parent') get = (k) => U[k].parent;
+  if (key === '@name') get = (k) => U[k].dname; else if (key === '@parent') get = (k) => U[k].parent;
   else { const c = tc.find((c) => c.id === key) || tc[0]; const V = vals(c.key); get = (k) => V[k]; }
   out.sort((a, b) => {
     const va = get(a), vb = get(b);
     if (va == null) return vb == null ? a - b : 1; if (vb == null) return -1;
     if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir || a - b;
-    return String(va).localeCompare(String(vb), 'zh-CN') * dir || a - b;
+    return String(va).localeCompare(String(vb), LOCALE) * dir || a - b;
   });
   view = out;
   renderHead(); renderRows(); drawScatter();
   const nx = X.filter((v) => v != null).length;
-  els.status.innerHTML = `显示 <b>${out.length.toLocaleString('zh-CN')}</b> / ${U.length.toLocaleString('zh-CN')} 个${LEVELS[l].word}级单位 · X 列有值 ${nx.toLocaleString('zh-CN')} 个 · 悬停高亮地图，点击飞往`;
+  const sv = { shown: `<b>${out.length.toLocaleString(LOCALE)}</b>`, total: U.length.toLocaleString(LOCALE), nx: nx.toLocaleString(LOCALE) };
+  els.status.innerHTML = l === 'county' ? t('显示 {shown} / {total} 个县级单位 · X 列有值 {nx} 个 · 悬停高亮地图，点击飞往', sv)
+    : l === 'city' ? t('显示 {shown} / {total} 个市级单位 · X 列有值 {nx} 个 · 悬停高亮地图，点击飞往', sv)
+      : t('显示 {shown} / {total} 个省级单位 · X 列有值 {nx} 个 · 悬停高亮地图，点击飞往', sv);
 }
 
 // ---------- 列说明 ----------
 function srcHtml(layerId) {
   const m = store.meta(layerId); if (!m) return '';
   const ss = m.sources || [];
-  const one = (s) => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>` : esc(s.name)) + (s.publisher ? `<small>（${esc(s.publisher)}）</small>` : '');
+  const one = (s) => (s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(dn(s.name))}</a>` : esc(dn(s.name))) + (s.publisher ? `<small>（${esc(dn(s.publisher))}）</small>` : '');
   const head = ss.slice(0, 2).map(one).join('；');
-  return `<details class="ex-src"><summary>来源：图层「${esc(m.title)}」${m.year ? ` · ${esc(m.year)}` : ''} · ${ss.length} 条来源${head ? '：' + head + (ss.length > 2 ? ' 等' : '') : ''}</summary><ol>${ss.map((s) => `<li>${one(s)}${s.license ? ` · ${esc(s.license)}` : ''}${s.retrieved ? ` · 获取 ${esc(s.retrieved)}` : ''}</li>`).join('')}</ol><div class="ex-note">方法与缺口说明见仓库 sources/${esc(layerId)}.md</div></details>`;
+  const nsrc = t('{n} 条来源', { n: ss.length });
+  return `<details class="ex-src"><summary>${t('来源：图层「{title}」', { title: esc(t(m.title)) })}${m.year ? ` · ${esc(t(String(m.year)))}` : ''} · ${head ? t('{n}：{list}', { n: nsrc, list: ss.length > 2 ? t('{list} 等', { list: head }) : head }) : nsrc}</summary><ol>${ss.map((s) => `<li>${one(s)}${s.license ? ` · ${esc(s.license)}` : ''}${s.retrieved ? ` · ${t('获取 {d}', { d: esc(s.retrieved) })}` : ''}</li>`).join('')}</ol><div class="ex-note">${t('方法与缺口说明见仓库 sources/{id}.md', { id: esc(layerId) })}</div></details>`;
 }
 function metaCard(tag, c) {
   if (!c) return '';
   const total = units().length;
-  const flag = /模型|估算|推导|摊分|分摊|折算|合成/.test(c.label + c.desc) ? '<span class="ex-flag" title="该列含模型或估算成分，见说明">含模型 / 估算</span>' : '';
-  return `<div class="ex-card"><div class="ex-ct"><span class="ex-ax">${tag}</span><b>${esc(c.label)}</b>${c.unit ? `<span class="ex-unit">${esc(c.unit)}</span>` : ''}${flag}<span class="ex-n">${c.n.toLocaleString('zh-CN')} / ${total.toLocaleString('zh-CN')} 有值</span></div>
-    <div class="ex-desc">${c.desc ? esc(c.desc) : '<i>（该列无额外说明）</i>'} <code>${esc(c.key)}</code></div>${srcHtml(c.layer)}</div>`;
+  const flag = /模型|估算|推导|摊分|分摊|折算|合成/.test(c.zl + c.zd) ? `<span class="ex-flag" title="${t('该列含模型或估算成分，见说明')}">${t('含模型 / 估算')}</span>` : '';
+  return `<div class="ex-card"><div class="ex-ct"><span class="ex-ax">${tag}</span><b>${esc(c.label)}</b>${c.unit ? `<span class="ex-unit">${esc(t(c.unit))}</span>` : ''}${flag}<span class="ex-n">${t('{n} / {total} 有值', { n: c.n.toLocaleString(LOCALE), total: total.toLocaleString(LOCALE) })}</span></div>
+    <div class="ex-desc">${c.desc ? esc(c.desc) : `<i>${t('（该列无额外说明）')}</i>`} <code>${esc(c.key)}</code></div>${srcHtml(c.layer)}</div>`;
 }
 function renderMeta() {
   const l = S.level;
   const noHex = l === 'county' ? units().filter((u) => u.own && !u.own.length).length : 0;
-  const extra = noHex ? ` 另有 ${noHex.toLocaleString('zh-CN')} 个面积小于一格（约 541 km²）的区县在网格上没有独立格子，上图时看不到它们的值，点击时只定位到驻地附近的格子。` : '';
+  const extra = noHex ? ' ' + t('另有 {n} 个面积小于一格（约 541 km²）的区县在网格上没有独立格子，上图时看不到它们的值，点击时只定位到驻地附近的格子。', { n: noHex.toLocaleString(LOCALE) }) : '';
   els.meta.innerHTML = metaCard('X', col(S.x[l])) + metaCard('Y', col(S.y[l])) + `<div class="ex-res">${LEVELS[l].res}${extra}</div>`;
 }
 
@@ -279,8 +285,8 @@ function renderHead() {
   const arrow = (id) => (s.key === id ? (s.dir > 0 ? ' ▲' : ' ▼') : '');
   const tpl = gridTpl();
   els.thead.style.gridTemplateColumns = tpl;
-  els.thead.innerHTML = `<div class="ex-th num">#</div><div class="ex-th" data-sort="@name">名称${arrow('@name')}</div><div class="ex-th" data-sort="@parent">上级${arrow('@parent')}</div>` +
-    tc.map((t) => { const c = col(t.key); return `<div class="ex-th num${t.tag ? ' ax' : ''}" data-sort="${esc(t.id)}" title="${esc(c?.label)}${c?.unit ? '（' + esc(c.unit) + '）' : ''} — 点击排序">${t.tag ? `<i>${t.tag}</i>` : ''}<span>${esc(c?.label)}${arrow(t.id)}</span><em>${esc(c?.unit || '')}${c?.numeric ? ` <b data-mapk="${esc(t.key)}" title="在地图上显示此列">上图</b>` : ''}${t.extra ? ` <b data-rm="${esc(t.key)}" title="移除此列">×</b>` : ''}</em></div>`; }).join('');
+  els.thead.innerHTML = `<div class="ex-th num">#</div><div class="ex-th" data-sort="@name">${t('名称')}${arrow('@name')}</div><div class="ex-th" data-sort="@parent">${t('上级')}${arrow('@parent')}</div>` +
+    tc.map((tk) => { const c = col(tk.key); return `<div class="ex-th num${tk.tag ? ' ax' : ''}" data-sort="${esc(tk.id)}" title="${esc(c?.label)}${c?.unit ? '（' + esc(t(c.unit)) + '）' : ''} — ${t('点击排序')}">${tk.tag ? `<i>${tk.tag}</i>` : ''}<span>${esc(c?.label)}${arrow(tk.id)}</span><em>${esc(c?.unit ? t(c.unit) : '')}${c?.numeric ? ` <b data-mapk="${esc(tk.key)}" title="${t('在地图上显示此列')}">${t('上图')}</b>` : ''}${tk.extra ? ` <b data-rm="${esc(tk.key)}" title="${t('移除此列')}">×</b>` : ''}</em></div>`; }).join('');
   const cw = colW(), w = cw[0] + cw[1] + cw[2] + tc.length * cw[3];
   els.thead.style.width = els.tbody.style.width = w + 'px';
   els.tbody.style.height = view.length * ROW_H + 'px';
@@ -290,13 +296,13 @@ function renderRows() {
   if (!root || S.min) return;
   const sc = els.table.scrollTop, h = els.table.clientHeight || 400;
   const a = Math.max(0, Math.floor((sc - HEAD_H) / ROW_H) - 6), b = Math.min(view.length, a + Math.ceil(h / ROW_H) + 14);
-  const U = units(), tc = tableCols(), V = tc.map((t) => vals(t.key)), tpl = gridTpl();
+  const U = units(), tc = tableCols(), V = tc.map((tk) => vals(tk.key)), tpl = gridTpl();
   let html = '';
   for (let r = a; r < b; r++) {
     const k = view[r], u = U[k];
-    html += `<div class="ex-row${k === S.sel ? ' sel' : ''}${k === S.hover ? ' hov' : ''}" data-u="${k}" style="top:${r * ROW_H}px;grid-template-columns:${tpl}"><div class="num rk">${r + 1}</div><div class="nm" title="${esc(u.name)} · ${u.ad}">${esc(u.name)}</div><div class="pa" title="${esc(u.parent)}">${esc(u.parent)}</div>${V.map((vs) => `<div class="num">${cell(vs[k])}</div>`).join('')}</div>`;
+    html += `<div class="ex-row${k === S.sel ? ' sel' : ''}${k === S.hover ? ' hov' : ''}" data-u="${k}" style="top:${r * ROW_H}px;grid-template-columns:${tpl}"><div class="num rk">${r + 1}</div><div class="nm" title="${esc(u.dname)} · ${u.ad}">${esc(u.dname)}</div><div class="pa" title="${esc(u.parent)}">${esc(u.parent)}</div>${V.map((vs) => `<div class="num">${cell(vs[k])}</div>`).join('')}</div>`;
   }
-  els.tbody.innerHTML = html || `<div class="ex-empty">没有符合筛选条件的单位</div>`;
+  els.tbody.innerHTML = html || `<div class="ex-empty">${t('没有符合筛选条件的单位')}</div>`;
 }
 function scrollToUnit(k) {
   const r = view.indexOf(k); if (r < 0) return;
@@ -311,8 +317,8 @@ function niceTicks(lo, hi, n = 5) {
   if (!(hi > lo)) return [lo];
   const step0 = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(step0)), r = step0 / mag;
   const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
-  const t = []; for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) t.push(Math.abs(v) < step * 1e-9 ? 0 : v);
-  return t;
+  const tk = []; for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) tk.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  return tk;
 }
 function axisInfo(raw, log) {
   const tv = raw.map((v) => (v == null ? NaN : log ? (v > 0 ? Math.log10(v) : NaN) : v));
@@ -322,7 +328,7 @@ function axisInfo(raw, log) {
   let ticks;
   if (log) { ticks = []; for (let e = Math.ceil(lo); e <= Math.floor(hi); e++) ticks.push(e); if (ticks.length < 2) ticks = niceTicks(lo, hi, 4); }
   else ticks = niceTicks(lo, hi, 5);
-  return { tv, lo, hi, ticks, lab: (t) => fmt(log ? 10 ** t : t) };
+  return { tv, lo, hi, ticks, lab: (v) => fmt(log ? 10 ** v : v) };
 }
 function drawScatter() {
   if (!root || S.min || !T) return;
@@ -342,14 +348,14 @@ function drawScatter() {
   ctx.font = '11px ' + getComputedStyle(document.body).fontFamily; ctx.lineWidth = 1;
   ctx.strokeStyle = '#22384f'; ctx.fillStyle = '#9aa8b8';
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  for (const t of ax.ticks) { const x = Math.round(sx(t)) + 0.5; if (x < L - 1 || x > W - R + 1) continue; ctx.beginPath(); ctx.moveTo(x, Tp); ctx.lineTo(x, Tp + ph); ctx.stroke(); ctx.fillText(ax.lab(t), x, Tp + ph + 4); }
+  for (const tv of ax.ticks) { const x = Math.round(sx(tv)) + 0.5; if (x < L - 1 || x > W - R + 1) continue; ctx.beginPath(); ctx.moveTo(x, Tp); ctx.lineTo(x, Tp + ph); ctx.stroke(); ctx.fillText(ax.lab(tv), x, Tp + ph + 4); }
   ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  for (const t of ay.ticks) { const y = Math.round(sy(t)) + 0.5; if (y < Tp - 1 || y > Tp + ph + 1) continue; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke(); ctx.fillText(ay.lab(t), L - 5, y); }
+  for (const tv of ay.ticks) { const y = Math.round(sy(tv)) + 0.5; if (y < Tp - 1 || y > Tp + ph + 1) continue; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke(); ctx.fillText(ay.lab(tv), L - 5, y); }
   ctx.strokeStyle = '#3a5470'; ctx.strokeRect(L + 0.5, Tp + 0.5, pw, ph);
   ctx.fillStyle = '#c9b98f'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-  ctx.fillText(`X：${cx.label}${cx.unit ? '（' + cx.unit + '）' : ''}${S.logX ? ' · 对数' : ''}`, W - R, H - 1);
+  ctx.fillText(`X：${cx.label}${cx.unit ? '（' + t(cx.unit) + '）' : ''}${S.logX ? ' · ' + t('对数') : ''}`, W - R, H - 1);
   ctx.save(); ctx.translate(11, Tp); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  ctx.fillText(`Y：${cy.label}${cy.unit ? '（' + cy.unit + '）' : ''}${S.logY ? ' · 对数' : ''}`, 0, 0); ctx.restore();
+  ctx.fillText(`Y：${cy.label}${cy.unit ? '（' + t(cy.unit) + '）' : ''}${S.logY ? ' · ' + t('对数') : ''}`, 0, 0); ctx.restore();
   // 点 + 统计
   const n0 = view.length, px = new Float32Array(n0), py = new Float32Array(n0), ks = new Int32Array(n0);
   let n = 0, sxv = 0, syv = 0, sxx = 0, syy = 0, sxy = 0;
@@ -380,9 +386,9 @@ function drawScatter() {
     if (k < 0) continue; const j = plot.ks.indexOf(k); if (j < 0) continue;
     ctx.beginPath(); ctx.arc(plot.px[j], plot.py[j], rr, 0, Math.PI * 2); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
   }
-  const sp = (S.logX || S.logY) ? `（${[S.logX && 'log X', S.logY && 'log Y'].filter(Boolean).join('、')} 空间）` : '';
+  const sp = (S.logX || S.logY) ? t('（{axes} 空间）', { axes: [S.logX && 'log X', S.logY && 'log Y'].filter(Boolean).join('、') }) : '';
   const dropped = view.filter((k) => X[k] != null && Y[k] != null).length - n;
-  els.stat.innerHTML = `Pearson <b>r = ${isFinite(r) ? r.toFixed(3) : '—'}</b>${sp} · <b>n = ${n.toLocaleString('zh-CN')}</b>${dropped > 0 ? ` <small>（${dropped} 个 ≤0 值不能取对数，已略去）</small>` : ''}`;
+  els.stat.innerHTML = `Pearson <b>r = ${isFinite(r) ? r.toFixed(3) : '—'}</b>${sp} · <b>n = ${n.toLocaleString(LOCALE)}</b>${dropped > 0 ? ` <small>${t('（{n} 个 ≤0 值不能取对数，已略去）', { n: dropped })}</small>` : ''}`;
 }
 function nearestPoint(x, y) {
   if (!plot) return -1;
@@ -394,7 +400,7 @@ function showTip(k, x, y) {
   const tip = els.tip;
   if (k < 0) { tip.classList.add('hidden'); return; }
   const l = S.level, u = units()[k], cx = col(S.x[l]), cy = col(S.y[l]);
-  tip.innerHTML = `<b>${esc(u.name)}</b>${u.parent ? `<small>${esc(u.parent)}</small>` : ''}<div>X ${esc(cx.label)}：${fmt(vals(cx.key)[k], cx.unit)}</div><div>Y ${esc(cy.label)}：${fmt(vals(cy.key)[k], cy.unit)}</div>`;
+  tip.innerHTML = `<b>${esc(u.dname)}</b>${u.parent ? `<small>${esc(u.parent)}</small>` : ''}<div>X ${esc(cx.label)}：${fmt(vals(cx.key)[k], cx.unit)}</div><div>Y ${esc(cy.label)}：${fmt(vals(cy.key)[k], cy.unit)}</div>`;
   tip.classList.remove('hidden');
   const W = els.plot.clientWidth;
   tip.style.left = Math.min(x + 12, W - 210) + 'px'; tip.style.top = Math.max(0, y - 64) + 'px';
@@ -461,15 +467,15 @@ async function showOnMap(key, log) {
   }
   const lv = LEVELS[l];
   const L = {
-    id: `explorer:${l}:${key}`, group: '探索器', label: `${c.label}（${lv.label}）`, explorer: true,
-    desc: `探索器 · ${lv.res}${c.desc ? ' ' + c.desc : ''}`,
+    id: `explorer:${l}:${key}`, group: t('探索器'), label: t('{label}（{lv}）', { label: c.label, lv: lv.label }), explorer: true,
+    desc: t('探索器 · {res}', { res: lv.res }) + (c.desc ? ' ' + c.desc : ''),
     layers: [c.layer], available: () => true,
     compute(st) {
       const sc = makeScale(uv, opts), g = st.grid, out = st.layers.terrain?.hex?.outside;
       return {
         color: (i) => (g.county[i] < 0 ? (out?.[i] === 'foreign' ? '#23272b' : '#16324c') : sc.color(hv[i]) || '#2a2f36'),
-        legend: { type: 'scale', scale: sc, unit: c.unit },
-        tooltip: (i) => (uo[i] >= 0 ? `${esc(c.label)}：<b>${fmt(hv[i], c.unit)}</b><br><small>${lv.label}整体值 · ${esc(U[uo[i]].name)}</small>` : ''),
+        legend: { type: 'scale', scale: sc, unit: t(c.unit) },
+        tooltip: (i) => (uo[i] >= 0 ? `${esc(c.label)}：<b>${fmt(hv[i], c.unit)}</b><br><small>${t('{lv}整体值 · {name}', { lv: lv.label, name: esc(U[uo[i]].dname) })}</small>` : ''),
       };
     },
   };
@@ -480,7 +486,7 @@ async function showOnMap(key, log) {
 // ---------- 列选择器 ----------
 function openPicker({ title, numericOnly, current, onPick }) {
   const pk = els.picker, cat = catalog();
-  pk.innerHTML = `<div class="ex-pk-head"><b>${esc(title)}</b><input type="search" placeholder="搜索列名 / 图层 / 说明 / 字段名…"><button class="ex-ic" title="关闭">×</button></div><div class="ex-pk-list"></div>`;
+  pk.innerHTML = `<div class="ex-pk-head"><b>${esc(title)}</b><input type="search" placeholder="${t('搜索列名 / 图层 / 说明 / 字段名…')}"><button class="ex-ic" title="${t('关闭')}">×</button></div><div class="ex-pk-list"></div>`;
   pk.classList.remove('hidden');
   const inp = pk.querySelector('input'), list = pk.querySelector('.ex-pk-list');
   const total = units().length;
@@ -489,16 +495,16 @@ function openPicker({ title, numericOnly, current, onPick }) {
     const groups = new Map();
     for (const c of cat.cols) {
       if (numericOnly && !c.numeric) continue;
-      if (q && !(c.label + ' ' + c.key + ' ' + c.layerTitle + ' ' + c.desc + ' ' + c.unit).toLowerCase().includes(q)) continue;
+      if (q && !(c.label + ' ' + c.zl + ' ' + c.key + ' ' + c.layerTitle + ' ' + c.desc + ' ' + c.unit).toLowerCase().includes(q)) continue;
       if (!groups.has(c.layer)) groups.set(c.layer, []); groups.get(c.layer).push(c);
     }
     let html = '', cnt = 0;
     for (const [lid, cs] of groups) {
       cnt += cs.length;
       html += `<details${q || groups.size <= 2 || cs.some((c) => c.key === current) ? ' open' : ''}><summary>${esc(cs[0].layerTitle)} <small>${cs.length}</small></summary>` +
-        cs.map((c) => `<div class="ex-item${c.key === current ? ' on' : ''}" data-k="${esc(c.key)}" title="${esc(c.desc)}"><span>${esc(c.label)}${c.numeric ? '' : ' <i>文本</i>'}</span><small>${esc(c.unit)}${c.unit ? ' · ' : ''}${c.n}/${total}</small></div>`).join('') + '</details>';
+        cs.map((c) => `<div class="ex-item${c.key === current ? ' on' : ''}" data-k="${esc(c.key)}" title="${esc(c.desc)}"><span>${esc(c.label)}${c.numeric ? '' : ` <i>${t('文本')}</i>`}</span><small>${esc(c.unit ? t(c.unit) : '')}${c.unit ? ' · ' : ''}${c.n}/${total}</small></div>`).join('') + '</details>';
     }
-    list.innerHTML = html || '<div class="ex-empty">没有匹配的列</div>';
+    list.innerHTML = html || `<div class="ex-empty">${t('没有匹配的列')}</div>`;
     list.dataset.count = cnt;
   };
   render();
@@ -513,12 +519,12 @@ function openPicker({ title, numericOnly, current, onPick }) {
 function downloadCSV() {
   const l = S.level, U = units(), tc = tableCols();
   const q = (s) => { s = s == null ? '' : String(s); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ['adcode', '名称', '上级', ...tc.map((t) => { const c = col(t.key); return `${c.label}${c.unit ? '（' + c.unit + '）' : ''} [${c.key}]`; })];
-  const V = tc.map((t) => vals(t.key));
+  const head = ['adcode', t('名称'), t('上级'), ...tc.map((tk) => { const c = col(tk.key); return `${c.label}${c.unit ? '（' + t(c.unit) + '）' : ''} [${c.key}]`; })];
+  const V = tc.map((tk) => vals(tk.key));
   const lines = [head.map(q).join(',')];
-  for (const k of view) lines.push([U[k].ad, U[k].name, U[k].parent, ...V.map((vs) => vs[k])].map(q).join(','));
+  for (const k of view) lines.push([U[k].ad, U[k].dname, U[k].parent, ...V.map((vs) => vs[k])].map(q).join(','));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = `chinaciv-${l}-${tc.map((t) => t.key.split('.').pop()).slice(0, 3).join('-')}.csv`;
+  a.download = `chinaciv-${l}-${tc.map((tk) => tk.key.split('.').pop()).slice(0, 3).join('-')}.csv`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

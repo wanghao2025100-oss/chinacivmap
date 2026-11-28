@@ -31,3 +31,4 @@ npm-debug.log*
 .claude/
 .DS_Store
 Thumbs.db
+i18n/parts/

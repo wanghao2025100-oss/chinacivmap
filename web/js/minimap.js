@@ -3,6 +3,7 @@
 // 本模块给 app 增加：app.minimap = { repaint() }（地图配色在别处改变后可调用）。样式在 css/toolbar.css。
 const OCEAN = '#0d2a47';
 const W_CSS = 230;
+import { t } from './i18n.js';
 let APP = null, map = null, wrap = null, cv = null, ctx = null, thumb = null, scale = 1, dpr = 1;
 let lastBox = '', thumbTimer = 0;
 
@@ -58,13 +59,13 @@ function jump(e) {
 export async function install(app) {
   APP = app; map = app.map; if (!map) return;
   wrap = document.createElement('div'); wrap.id = 'minimap'; wrap.className = 'panel';
-  wrap.innerHTML = '<canvas aria-label="全国小地图：点击或拖动移动视图"></canvas>';
+  wrap.innerHTML = `<canvas aria-label="${t('全国小地图：点击或拖动移动视图')}"></canvas>`;
   // 桌面版：右上角 × 隐藏小地图，隐藏后左下角 🗺 按钮恢复（记住选择）
-  wrap.insertAdjacentHTML('beforeend', '<button class="mm-x" type="button" title="隐藏小地图" aria-label="隐藏小地图">×</button>');
+  wrap.insertAdjacentHTML('beforeend', `<button class="mm-x" type="button" title="${t('隐藏小地图')}" aria-label="${t('隐藏小地图')}">×</button>`);
   const MMK = 'chinaciv:minimapOff'; try { if (localStorage.getItem(MMK) === '1') document.body.classList.add('mm-off'); } catch { /* */ }
   const setOff = (on) => { document.body.classList.toggle('mm-off', on); try { localStorage.setItem(MMK, on ? '1' : '0'); } catch { /* */ } lastBox = ''; paintView(); };
   wrap.querySelector('.mm-x').onclick = () => setOff(true);
-  const tog = document.createElement('button'); tog.id = 'minimap-toggle'; tog.className = 'icon-btn'; tog.title = '小地图'; tog.setAttribute('aria-label', '小地图'); tog.textContent = '🗺';
+  const tog = document.createElement('button'); tog.id = 'minimap-toggle'; tog.className = 'icon-btn'; tog.title = t('小地图'); tog.setAttribute('aria-label', t('小地图')); tog.textContent = '🗺';
   const stage = document.getElementById('stage'); stage.appendChild(wrap); stage.appendChild(tog);
   cv = wrap.querySelector('canvas'); ctx = cv.getContext('2d');
   tog.onclick = () => { if (window.innerWidth > 720) { setOff(false); return; } document.body.classList.toggle('mm-open'); tog.classList.toggle('on'); lastBox = ''; paintView(); };

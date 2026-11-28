@@ -14,6 +14,7 @@
 //   app.setMapLayer?(id, on)、app.openCity?(adcode)、app.openProvince?(adcode)、app.openAdvisors?(id)
 import { fmt, pct, PALETTES } from './scales.js';
 import { isReligionLens } from './prefs.js';
+import { t, pn, dn, bigNum, isZh, CJK, LOCALE } from './i18n.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,50 +28,52 @@ let APP = null, STORE = null;
 
 // ---------- 视角分组（按原作的分组改编；auto:* 为自动字段视角，存在才显示） ----------
 const GROUPS = [
-  { id: 'base', name: '基础', icon: '🗺️', ids: [TERRAIN_ID, RES_LENS, 'admin'] },
-  { id: 'yield', name: '文明产出', icon: '⭐', ids: ['civ:total', 'civ:food', 'civ:production', 'civ:gold', 'civ:culture'] },
-  { id: 'people', name: '人口', icon: '👥', ids: ['soc:density', 'soc:urban', 'soc:aging', 'soc:ethnic', 'auto:population.growth1020', 'auto:population.share0_14'] },
-  { id: 'prosper', name: '繁荣', icon: '💰', ids: ['soc:income', 'eco:gdp', 'eco:sector', 'auto:livelihood.avgWage'] },
-  { id: 'know', name: '知识', icon: '🎓', ids: ['soc:edu', 'civ:science', 'auto:census.avgYears15', 'auto:science.univCount'] },
-  { id: 'daily', name: '日常生活', icon: '🏠', ids: ['eco:transport', 'env:pm25', 'env:climate', 'auto:livelihood.doctorsPer1k', 'auto:livelihood.lifeExp', 'auto:livelihood.amenityIndex'] },
-  { id: 'faith', name: '信仰', icon: '🛐', ids: ['civ:faith', 'auto:religion.sites', 'auto:religion.believersEst'] },
-  { id: 'hazard', name: '灾害', icon: '⚠️', ids: ['env:hazard', 'auto:hazards.eqMaxMag', 'auto:hazards.tcPerYear', 'auto:hazards.floodFrac100'] },
-  { id: 'time', name: '时间对比', icon: '⏳', ids: ['time:pop', 'time:gdp'] },
-  { id: 'land', name: '土地', icon: '🌲', ids: ['auto:terrain.lcTree', 'auto:terrain.lcCrop', 'auto:terrain.lcBuilt', 'auto:terrain.elevMean', 'eco:energy', 'eco:mining', 'auto:agriculture.grain'] },
+  { id: 'base', name: t('基础'), icon: '🗺️', ids: [TERRAIN_ID, RES_LENS, 'admin'] },
+  { id: 'yield', name: t('文明产出'), icon: '⭐', ids: ['civ:total', 'civ:food', 'civ:production', 'civ:gold', 'civ:culture'] },
+  { id: 'people', name: t('人口'), icon: '👥', ids: ['soc:density', 'soc:urban', 'soc:aging', 'soc:ethnic', 'auto:population.growth1020', 'auto:population.share0_14'] },
+  { id: 'prosper', name: t('繁荣'), icon: '💰', ids: ['soc:income', 'eco:gdp', 'eco:sector', 'auto:livelihood.avgWage'] },
+  { id: 'know', name: t('知识'), icon: '🎓', ids: ['soc:edu', 'civ:science', 'auto:census.avgYears15', 'auto:science.univCount'] },
+  { id: 'daily', name: t('日常生活'), icon: '🏠', ids: ['eco:transport', 'env:pm25', 'env:climate', 'auto:livelihood.doctorsPer1k', 'auto:livelihood.lifeExp', 'auto:livelihood.amenityIndex'] },
+  { id: 'faith', name: t('信仰'), icon: '🛐', ids: ['civ:faith', 'auto:religion.sites', 'auto:religion.believersEst'] },
+  { id: 'hazard', name: t('灾害'), icon: '⚠️', ids: ['env:hazard', 'auto:hazards.eqMaxMag', 'auto:hazards.tcPerYear', 'auto:hazards.floodFrac100'] },
+  { id: 'time', name: t('时间对比'), icon: '⏳', ids: ['time:pop', 'time:gdp'] },
+  { id: 'land', name: t('土地'), icon: '🌲', ids: ['auto:terrain.lcTree', 'auto:terrain.lcCrop', 'auto:terrain.lcBuilt', 'auto:terrain.elevMean', 'eco:energy', 'eco:mining', 'auto:agriculture.grain'] },
 ];
 // 每个视角的图标、色带（选择卡底部色条用，计算过的视角改用真实色带）、短名、高低含义
 const META = {
-  'time:pop': { icon: '⏳', short: '人口变化', pal: 'magma' }, 'time:gdp': { icon: '📈', short: 'GDP 变化', pal: 'gold', better: 1 },
-  'civ:terrain': { icon: '⛰️', short: '地形', strip: ['#2d6d97', '#5f8f3a', '#a39a4c', '#d6c286', '#8a7a64', '#e4eaee'] },
+  'time:pop': { icon: '⏳', short: t('人口变化'), pal: 'magma' }, 'time:gdp': { icon: '📈', short: t('GDP 变化'), pal: 'gold', better: 1 },
+  'civ:terrain': { icon: '⛰️', short: t('地形'), strip: ['#2d6d97', '#5f8f3a', '#a39a4c', '#d6c286', '#8a7a64', '#e4eaee'] },
   'civ:resource': { icon: '⛏️', strip: ['#e0604c', '#b07cd8', '#7ec46a'] },
   admin: { icon: '🏳️', strip: ['#e8b64c', '#5fb3d9', '#e0604c', '#7ec46a', '#b07cd8'] },
   'civ:total': { icon: '⭐', pal: 'gold' }, 'civ:food': { icon: '🌾', pal: 'greens' }, 'civ:production': { icon: '⚙️', pal: 'earth' },
   'civ:gold': { icon: '💰', pal: 'gold' }, 'civ:science': { icon: '🔬', pal: 'blues' }, 'civ:culture': { icon: '🎭', pal: 'purples' }, 'civ:faith': { icon: '🛐', pal: 'teal' },
-  'soc:density': { icon: '👥', pal: 'magma', short: '人口' }, 'soc:income': { icon: '💴', pal: 'gold', short: '收入', better: 1 },
-  'soc:edu': { icon: '🎓', pal: 'blues', short: '学历', better: 1 }, 'soc:ethnic': { icon: '🧑‍🤝‍🧑', pal: 'purples' },
+  'soc:density': { icon: '👥', pal: 'magma', short: t('人口') }, 'soc:income': { icon: '💴', pal: 'gold', short: t('收入'), better: 1 },
+  'soc:edu': { icon: '🎓', pal: 'blues', short: t('学历'), better: 1 }, 'soc:ethnic': { icon: '🧑‍🤝‍🧑', pal: 'purples' },
   'soc:aging': { icon: '👴', pal: 'reds' }, 'soc:urban': { icon: '🏙️', pal: 'teal' },
   'eco:gdp': { icon: '🏦', pal: 'gold', better: 1 }, 'eco:sector': { icon: '🏭', strip: ['#7ec46a', '#e0604c', '#5fb3d9'] },
   'eco:energy': { icon: '⚡', pal: 'dimgold' }, 'eco:mining': { icon: '⛏️', pal: 'earth' }, 'eco:transport': { icon: '🚄', pal: 'dimblue', better: 1 },
   'env:hazard': { icon: '⚠️', pal: 'heat', better: -1 }, 'env:climate': { icon: '🌡️', pal: 'heat' }, 'env:pm25': { icon: '🌫️', pal: 'smog', better: -1 },
-  admin: { icon: '🏳️', short: '行政区', strip: ['#e8b64c', '#5fb3d9', '#e0604c', '#7ec46a', '#b07cd8'] },
-  'civ:total': { icon: '⭐', pal: 'gold', short: '总产出' },
+  admin: { icon: '🏳️', short: t('行政区'), strip: ['#e8b64c', '#5fb3d9', '#e0604c', '#7ec46a', '#b07cd8'] },
+  'civ:total': { icon: '⭐', pal: 'gold', short: t('总产出') },
   // 自动字段视角：短名（全名在悬停提示里）与各自的图标
-  'auto:population.growth1020': { icon: '📈', short: '人口增长', better: 0 }, 'auto:population.share0_14': { icon: '🧒', short: '儿童占比' },
-  'auto:livelihood.avgWage': { icon: '💵', short: '平均工资', better: 1 }, 'auto:census.avgYears15': { icon: '📚', short: '受教育年限', better: 1 },
-  'auto:science.univCount': { icon: '🏫', short: '高校数' }, 'auto:livelihood.doctorsPer1k': { icon: '🩺', short: '医生密度', better: 1 },
-  'auto:livelihood.lifeExp': { icon: '❤️', short: '预期寿命', better: 1 }, 'auto:livelihood.amenityIndex': { icon: '🌇', short: '宜居指数', better: 1 },
-  'auto:religion.sites': { icon: '⛩️', short: '宗教场所' }, 'auto:religion.believersEst': { icon: '📿', short: '信众估计' },
-  'auto:hazards.eqMaxMag': { icon: '🌋', short: '地震', better: -1 }, 'auto:hazards.tcPerYear': { icon: '🌀', short: '台风', better: -1 },
-  'auto:hazards.floodFrac100': { icon: '🌊', short: '洪水风险', better: -1 }, 'auto:terrain.lcTree': { icon: '🌲', short: '林地' },
-  'auto:terrain.lcCrop': { icon: '🌾', short: '耕地' }, 'auto:terrain.lcBuilt': { icon: '🏘️', short: '建成区' },
-  'auto:terrain.elevMean': { icon: '🏔️', short: '海拔' }, 'auto:agriculture.grain': { icon: '🍚', short: '粮食产量' },
+  'auto:population.growth1020': { icon: '📈', short: t('人口增长'), better: 0 }, 'auto:population.share0_14': { icon: '🧒', short: t('儿童占比') },
+  'auto:livelihood.avgWage': { icon: '💵', short: t('平均工资'), better: 1 }, 'auto:census.avgYears15': { icon: '📚', short: t('受教育年限'), better: 1 },
+  'auto:science.univCount': { icon: '🏫', short: t('高校数') }, 'auto:livelihood.doctorsPer1k': { icon: '🩺', short: t('医生密度'), better: 1 },
+  'auto:livelihood.lifeExp': { icon: '❤️', short: t('预期寿命'), better: 1 }, 'auto:livelihood.amenityIndex': { icon: '🌇', short: t('宜居指数'), better: 1 },
+  'auto:religion.sites': { icon: '⛩️', short: t('宗教场所') }, 'auto:religion.believersEst': { icon: '📿', short: t('信众估计') },
+  'auto:hazards.eqMaxMag': { icon: '🌋', short: t('地震'), better: -1 }, 'auto:hazards.tcPerYear': { icon: '🌀', short: t('台风'), better: -1 },
+  'auto:hazards.floodFrac100': { icon: '🌊', short: t('洪水风险'), better: -1 }, 'auto:terrain.lcTree': { icon: '🌲', short: t('林地') },
+  'auto:terrain.lcCrop': { icon: '🌾', short: t('耕地') }, 'auto:terrain.lcBuilt': { icon: '🏘️', short: t('建成区') },
+  'auto:terrain.elevMean': { icon: '🏔️', short: t('海拔') }, 'auto:agriculture.grain': { icon: '🍚', short: t('粮食产量') },
 };
 const GROUP_ICON = {};
 const palCache = new Map(); // lensId → 真实色带
 const lensById = (id) => APP.LENSES.find((L) => L.id === id);
 const avail = (L) => { try { if (!APP.prefs?.religion && isReligionLens(L)) return false; return L.more ? (L.moreAvailable ? L.moreAvailable() : true) : L.available(); } catch { return false; } };
 const iconOf = (L) => META[L?.id]?.icon || GROUP_ICON[L?.id] || '◈';
-const shortOf = (L) => META[L.id]?.short || L.label;
+const shortOf = (L) => META[L.id]?.short || t(L.label);
+// 悬停提示：视角名（+ 说明）
+const lensTip = (L) => (L.desc ? t('{label}：{desc}', { label: t(L.label), desc: t(L.desc) }) : t(L.label));
 function stripOf(L) {
   const p = palCache.get(L.id) || META[L.id]?.strip || PALETTES[META[L.id]?.pal || 'gold'];
   return `linear-gradient(90deg,${p.join(',')})`;
@@ -84,7 +87,7 @@ export function lensGroups() {
   }
   // 未归组的精选视角（其他模块新增的）放在「其他」
   const rest = APP.LENSES.filter((L) => !L.more && !used.has(L.id) && avail(L));
-  if (rest.length) out.push({ id: 'other', name: '其他', icon: '◈', lenses: rest });
+  if (rest.length) out.push({ id: 'other', name: t('其他'), icon: '◈', lenses: rest });
   return out;
 }
 const moreLenses = () => APP.LENSES.filter((L) => L.more && avail(L));
@@ -98,37 +101,45 @@ function closeAll() { for (const k of Object.keys(pops)) closePop(k); }
 // 顶栏：全国产出芯片 + 产出报告
 // ======================================================================
 const YIELDS = [
-  { k: 'pop', name: '人口', ic: '👥', col: '#e8dcc0', lens: 'soc:density', adv: 'population' },
-  { k: 'food', name: '食物', ic: '🌾', col: '#7fbf3f', lens: 'civ:food', adv: 'agriculture' },
-  { k: 'production', name: '生产力', ic: '⚙️', col: '#d9823b', lens: 'civ:production', adv: 'industry' },
-  { k: 'gold', name: '金币', ic: '💰', col: '#f2c94c', lens: 'civ:gold', adv: 'economy' },
-  { k: 'science', name: '科技', ic: '🔬', col: '#4fa3e0', lens: 'civ:science', adv: 'science' },
-  { k: 'culture', name: '文化', ic: '🎭', col: '#b07ce0', lens: 'civ:culture', adv: 'culture' },
-  { k: 'faith', name: '信仰', ic: '🛐', col: '#e8d9a8', lens: 'civ:faith', adv: 'religion' },
-  { k: 'unemployment', name: '失业率', ic: '📉', col: '#c9d3df', info: true },
+  { k: 'pop', name: t('人口'), ic: '👥', col: '#e8dcc0', lens: 'soc:density', adv: 'population' },
+  { k: 'food', name: t('食物'), ic: '🌾', col: '#7fbf3f', lens: 'civ:food', adv: 'agriculture' },
+  { k: 'production', name: t('生产力'), ic: '⚙️', col: '#d9823b', lens: 'civ:production', adv: 'industry' },
+  { k: 'gold', name: t('金币'), ic: '💰', col: '#f2c94c', lens: 'civ:gold', adv: 'economy' },
+  { k: 'science', name: t('科技'), ic: '🔬', col: '#4fa3e0', lens: 'civ:science', adv: 'science' },
+  { k: 'culture', name: t('文化'), ic: '🎭', col: '#b07ce0', lens: 'civ:culture', adv: 'culture' },
+  { k: 'faith', name: t('信仰'), ic: '🛐', col: '#e8d9a8', lens: 'civ:faith', adv: 'religion' },
+  { k: 'unemployment', name: t('失业率'), ic: '📉', col: '#c9d3df', info: true },
 ];
 const big = (v) => (v >= 1e12 ? (v / 1e12).toFixed(2) + '万亿' : v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(v >= 1e6 ? 0 : 1) + '万' : fmt(v));
 // 芯片显示真实统计量（civ.nation.real）；产出「点数」只在点开的排行面板里用
-const yuan = (yi) => big(yi * 1e8) + '元'; // 亿元 → 「x 万亿元 / x 亿元」
+const yuan = (yi) => (isZh ? big(yi * 1e8) + '元' : fmt(yi * 1e8, '元')); // 亿元 → 「x 万亿元 / x 亿元」
+// 带单位的数量（非简体中文）：单位以 万 / 亿 开头时先乘回去，交给 fmt 按当前语言换算
+function qty(v, unit = '') {
+  const m = /^(万|亿)(.+)$/.exec(unit || '');
+  return m ? fmt(v * (m[1] === '万' ? 1e4 : 1e8), m[2]) : fmt(v, unit);
+}
+// 精确数字 + 单位（悬停说明）：简体中文原样「1,393,769 亿元」，其他语言按 fmt 换算
+const exact = (v, unit = '') => (isZh ? `${v?.toLocaleString(LOCALE) || '—'}${unit ? ' ' + unit : ''}` : v == null ? '—' : qty(v, unit));
 function chipValue(y, n) {
   const R = n.real?.[y.k];
-  if (y.k === 'pop') return n.pop?.value ? '31省 ' + big(n.pop.value) : '—';
-  if (y.k === 'gold') return n.gdp?.value ? '31省 ' + yuan(n.gdp.value) : '—';
+  if (y.k === 'pop') return n.pop?.value ? t('31省 {v}', { v: isZh ? big(n.pop.value) : bigNum(n.pop.value).s }) : '—';
+  if (y.k === 'gold') return n.gdp?.value ? t('31省 {v}', { v: yuan(n.gdp.value) }) : '—';
   if (y.k === 'unemployment') return R ? R.value + '%' : '—';
-  if (!R) return n.yields?.[y.k] != null ? fmt(n.yields[y.k]) + ' 点' : '—';
+  if (!R) return n.yields?.[y.k] != null ? t('{v} 点', { v: fmt(n.yields[y.k]) }) : '—';
+  if (!isZh) return qty(R.value, R.unit);
   if (R.unit === '万吨') return (R.value / 1e4).toFixed(2) + '亿吨';
   if (R.unit === '亿元') return yuan(R.value);
   return (R.value >= 1e4 ? (R.value / 1e4).toFixed(2) + '万' : R.value.toLocaleString('zh-CN')) + R.unit;
 }
 function chipTip(y, n) {
-  const R = n.real?.[y.k], P = n.pointMeaning?.[y.k] || '';
-  const pts = `地图上的「${y.name}」是合成产出点（全国大陆合计 100,000 点，用于城市、省份排行）：${P}。点开看点数排行。`;
-  if (y.k === 'pop') return `人口：31 省 2025 年末常住人口合计 ${n.pop?.value?.toLocaleString('zh-CN') || '—'} 人（各省统计公报）。${R?.nbsNote ? R.nbsNote + '；两者之差主要是不分省的现役军人等。' : ''}`;
-  if (y.k === 'gold') return `金币 = GDP：31 省 2025 年地区生产总值合计 ${n.gdp?.value?.toLocaleString('zh-CN') || '—'} 亿元。${R?.nbsNote ? R.nbsNote + '。' : ''}${P}。`;
-  if (y.k === 'unemployment') return R ? `${R.label}：${R.value}%（全年平均 ${R.avg}%）。来源：${R.src}。` : '';
+  const R = n.real?.[y.k], P = t(n.pointMeaning?.[y.k] || '');
+  const pts = t('地图上的「{name}」是合成产出点（全国大陆合计 100,000 点，用于城市、省份排行）：{p}。点开看点数排行。', { name: y.name, p: P });
+  if (y.k === 'pop') return t('人口：31 省 2025 年末常住人口合计 {v} 人（各省统计公报）。', { v: n.pop?.value?.toLocaleString(LOCALE) || '—' }) + (R?.nbsNote ? t('{note}；两者之差主要是不分省的现役军人等。', { note: t(R.nbsNote) }) : '');
+  if (y.k === 'gold') return t('金币 = GDP：31 省 2025 年地区生产总值合计 {v}。', { v: exact(n.gdp?.value, '亿元') }) + (R?.nbsNote ? t('{note}。', { note: t(R.nbsNote) }) : '') + t('{note}。', { note: P });
+  if (y.k === 'unemployment') return R ? t('{label}：{v}%（全年平均 {avg}%）。来源：{src}。', { label: t(R.label), v: R.value, avg: R.avg, src: t(R.src) }) : '';
   if (!R) return pts;
-  const also = R.also ? `；另有${R.also.label} ${R.also.value.toLocaleString('zh-CN')} ${R.also.unit}` : '';
-  return `${R.label}：${R.value.toLocaleString('zh-CN')} ${R.unit}${also}（${R.src}）。${pts}`;
+  const also = R.also ? t('；另有{label} {v}', { label: t(R.also.label), v: exact(R.also.value, R.also.unit) }) : '';
+  return t('{label}：{v}{also}（{src}）。', { label: t(R.label), v: exact(R.value, R.unit), also, src: t(R.src) }) + pts;
 }
 function renderChips() {
   const civ = STORE.layers.civ, n = civ?.nation; const el = $('#yields'); if (!el || !n) return;
@@ -144,12 +155,12 @@ function renderChips() {
 function rankRows(list, valOf, total, onClickAttr, fmtV = (v) => fmt(v)) {
   const rows = list.filter((x) => valOf(x) != null).sort((a, b) => valOf(b) - valOf(a)).slice(0, 8);
   const max = valOf(rows[0]) || 1;
-  return rows.map((x, k) => `<button class="rp-row" ${onClickAttr(x)}><span class="rk">${k + 1}</span><span class="nm">${esc(x.name)}</span><span class="bar"><i style="width:${(100 * valOf(x) / max).toFixed(1)}%"></i></span><span class="v">${esc(fmtV(valOf(x)))}${total ? `<small>${pct(valOf(x) / total, 1)}</small>` : ''}</span></button>`).join('');
+  return rows.map((x, k) => `<button class="rp-row" ${onClickAttr(x)}><span class="rk">${k + 1}</span><span class="nm">${esc(pn(x.name))}</span><span class="bar"><i style="width:${(100 * valOf(x) / max).toFixed(1)}%"></i></span><span class="v">${esc(fmtV(valOf(x)))}${total ? `<small>${pct(valOf(x) / total, 1)}</small>` : ''}</span></button>`).join('');
 }
 // 弹窗行的显示格式与「完整排行」对应的指标
-const popFmt = (v) => (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 亿人' : (v / 1e4).toLocaleString('zh-CN', { maximumFractionDigits: v >= 1e7 ? 0 : 1 }) + ' 万人');
-const gdpFmt = (v) => (v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿元' : v.toLocaleString('zh-CN', { maximumFractionDigits: v >= 1000 ? 0 : 1 }) + ' 亿元');
-const ptsFmt = (v) => fmt(v) + ' 点';
+const popFmt = (v) => (!isZh ? fmt(v, '人') : v >= 1e8 ? (v / 1e8).toFixed(2) + ' 亿人' : (v / 1e4).toLocaleString('zh-CN', { maximumFractionDigits: v >= 1e7 ? 0 : 1 }) + ' 万人');
+const gdpFmt = (v) => (!isZh ? fmt(v * 1e8, '元') : v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿元' : v.toLocaleString('zh-CN', { maximumFractionDigits: v >= 1000 ? 0 : 1 }) + ' 亿元');
+const ptsFmt = (v) => t('{v} 点', { v: fmt(v) });
 const RANK_KEY = { pop: 'pop', gold: 'gdp' };
 async function popGrowth() {
   // 由各格「2010→2020 人口增长」与 2020 人口反推全国增长：Σpop2020 / Σ(pop2020 / (1+g)) − 1
@@ -160,7 +171,7 @@ async function popGrowth() {
     for (let i = 0; i < pop.length; i++) { if (STORE.grid.county[i] < 0 || pop[i] == null || g[i] == null || g[i] / div <= -1) continue; a += pop[i]; b += pop[i] / (1 + g[i] / div); }
     if (!(b > 0)) return '';
     const r = a / b - 1; if (!isFinite(r) || Math.abs(r) > 1) return '';
-    return `<div class="rp-growth ${r >= 0 ? 'up' : 'down'}">${r >= 0 ? '▲' : '▼'} ${pct(r, 1)} <small>2010→2020，七普 / 六普（由各格所在县的增长率按格人口加权反推）</small></div>`;
+    return `<div class="rp-growth ${r >= 0 ? 'up' : 'down'}">${r >= 0 ? '▲' : '▼'} ${pct(r, 1)} <small>${t('2010→2020，七普 / 六普（由各格所在县的增长率按格人口加权反推）')}</small></div>`;
   } catch { return ''; }
 }
 function openReport(k, btn) {
@@ -172,31 +183,31 @@ function openReport(k, btn) {
   const provAttr = (p) => `data-prov="${p.adcode}"`, cityAttr = (c) => `data-city="${c.adcode}"`;
   if (k === 'pop') {
     const low = cities.filter((c) => c.pop?.confidence === 'low').length;
-    body = `<div class="rp-big">${n.pop?.value?.toLocaleString('zh-CN') || '—'} <small>人</small></div><div class="rp-growth-slot"></div>
-      <p class="rp-def">${esc(n.scope || '')}常住人口。来源：${esc(STORE.humanize(n.pop?.src || ''))}。</p>
-      <div class="sec-h">省份 <small>常住人口</small></div>${rankRows(provs, (p) => p.pop?.value, n.pop?.value, provAttr, popFmt)}
-      <div class="sec-h">城市 <small>全市常住人口</small></div>${rankRows(cities, (c) => c.pop?.value, n.pop?.value, cityAttr, popFmt)}
-      ${low ? `<p class="rp-note">${low} 个城市的 2025 年人口是按全省余额估算的，标「估算」。</p>` : ''}`;
+    body = `<div class="rp-big">${n.pop?.value?.toLocaleString(LOCALE) || '—'} <small>${t('人')}</small></div><div class="rp-growth-slot"></div>
+      <p class="rp-def">${t('{scope}常住人口。来源：{src}。', { scope: esc(t(n.scope || '')), src: esc(t(STORE.humanize(n.pop?.src || ''))) })}</p>
+      <div class="sec-h">${t('省份')} <small>${t('常住人口')}</small></div>${rankRows(provs, (p) => p.pop?.value, n.pop?.value, provAttr, popFmt)}
+      <div class="sec-h">${t('城市')} <small>${t('全市常住人口')}</small></div>${rankRows(cities, (c) => c.pop?.value, n.pop?.value, cityAttr, popFmt)}
+      ${low ? `<p class="rp-note">${t('{n} 个城市的 2025 年人口是按全省余额估算的，标「估算」。', { n: low })}</p>` : ''}`;
   } else {
     const f = civ.civ?.yieldFormulas?.[k];
-    const parts = (f?.parts || []).map((p) => `<div class="rp-part" title="${esc(p.layer + '.' + p.field)}"><span>${esc(STORE.fieldMeta(p.layer, p.field)?.label || p.label || STORE.humanize(p.field))}</span><b>${Math.round(p.weight * 100)}%</b></div>`).join('');
+    const parts = (f?.parts || []).map((p) => `<div class="rp-part" title="${esc(p.layer + '.' + p.field)}"><span>${esc(t(STORE.fieldMeta(p.layer, p.field)?.label || p.label || STORE.humanize(p.field)))}</span><b>${Math.round(p.weight * 100)}%</b></div>`).join('');
     const tot = n.yields?.[k];
-    body = `<div class="rp-big">${fmt(tot)} <small>点 · 全国合计</small></div>
-      ${k === 'gold' && n.gdp?.value ? `<div class="rp-sub">= GDP ${n.gdp.value.toLocaleString('zh-CN')} ${esc(n.gdp.unit || '')}（${esc(n.gdp.year || '')}）</div>` : ''}
-      ${k === 'science' && n.rdTotal?.value ? `<div class="rp-sub">全国 R&amp;D 经费 ${n.rdTotal.value.toLocaleString('zh-CN')} ${esc(n.rdTotal.unit || '')}</div>` : ''}
-      <p class="rp-def">${esc(STORE.humanize(n.pointMeaning?.[k] || ''))}</p>
-      ${parts ? `<div class="sec-h">构成</div><div class="rp-parts">${parts}</div>` : ''}
+    body = `<div class="rp-big">${fmt(tot)} <small>${t('点 · 全国合计')}</small></div>
+      ${k === 'gold' && n.gdp?.value ? `<div class="rp-sub">${esc(t('= GDP {v}（{y}）', { v: exact(n.gdp.value, n.gdp.unit || ''), y: n.gdp.year || '' }))}</div>` : ''}
+      ${k === 'science' && n.rdTotal?.value ? `<div class="rp-sub">${esc(t('全国 R&D 经费 {v}', { v: exact(n.rdTotal.value, n.rdTotal.unit || '') }))}</div>` : ''}
+      <p class="rp-def">${esc(t(STORE.humanize(n.pointMeaning?.[k] || '')))}</p>
+      ${parts ? `<div class="sec-h">${t('构成')}</div><div class="rp-parts">${parts}</div>` : ''}
       ${k === 'gold'
-        ? `<div class="sec-h">省份 <small>2025 年 GDP（真实金额）</small></div>${rankRows(provs, (p) => p.gdp?.value, n.gdp?.value, provAttr, gdpFmt)}
-           <div class="sec-h">城市 <small>2025 年 GDP（真实金额）</small></div>${rankRows(cities, (c) => c.gdp?.value, n.gdp?.value, cityAttr, gdpFmt)}`
-        : `<div class="sec-h">省份 <small>单位：产出点（积分），不是金额或实物量</small></div>${rankRows(provs, (p) => p.yields?.[k], tot, provAttr, ptsFmt)}
-           <div class="sec-h">城市 <small>单位：产出点（积分）</small></div>${rankRows(cities, (c) => c.yields?.[k], tot, cityAttr, ptsFmt)}`}
-      <p class="rp-note">各项产出的大陆合计都定为 100,000 点，权重是设计选择；省级统计按规则摊到格，格值是估算。</p>`;
+        ? `<div class="sec-h">${t('省份')} <small>${t('2025 年 GDP（真实金额）')}</small></div>${rankRows(provs, (p) => p.gdp?.value, n.gdp?.value, provAttr, gdpFmt)}
+           <div class="sec-h">${t('城市')} <small>${t('2025 年 GDP（真实金额）')}</small></div>${rankRows(cities, (c) => c.gdp?.value, n.gdp?.value, cityAttr, gdpFmt)}`
+        : `<div class="sec-h">${t('省份')} <small>${t('单位：产出点（积分），不是金额或实物量')}</small></div>${rankRows(provs, (p) => p.yields?.[k], tot, provAttr, ptsFmt)}
+           <div class="sec-h">${t('城市')} <small>${t('单位：产出点（积分）')}</small></div>${rankRows(cities, (c) => c.yields?.[k], tot, cityAttr, ptsFmt)}`}
+      <p class="rp-note">${t('各项产出的大陆合计都定为 100,000 点，权重是设计选择；省级统计按规则摊到格，格值是估算。')}</p>`;
   }
   const L = lensById(y.lens);
   const el = document.createElement('div'); el.className = 'panel tb-report'; el.setAttribute('role', 'dialog');
-  el.innerHTML = `<div class="rp-head" style="--yc:${y.col}"><span class="rp-ic">${y.ic}</span><span class="rp-t">${y.name}</span><button class="icon-btn rp-x" aria-label="关闭">✕</button></div><div class="rp-body">${body}</div>
-    <div class="rp-acts">${APP.openRankings ? `<button class="btn rp-full" data-rank="${esc(RANK_KEY[k] || 'y_' + k)}">🏆 查看完整排行</button>` : ''}${L && avail(L) ? `<button class="btn" data-lens="${esc(L.id)}">${iconOf(L)} ${esc(L.label)}视角</button>` : ''}${APP.openAdvisors ? `<button class="btn" data-adv="${y.adv}">🏛 顾问简报</button>` : ''}</div>`;
+  el.innerHTML = `<div class="rp-head" style="--yc:${y.col}"><span class="rp-ic">${y.ic}</span><span class="rp-t">${y.name}</span><button class="icon-btn rp-x" aria-label="${t('关闭')}">✕</button></div><div class="rp-body">${body}</div>
+    <div class="rp-acts">${APP.openRankings ? `<button class="btn rp-full" data-rank="${esc(RANK_KEY[k] || 'y_' + k)}">🏆 ${t('查看完整排行')}</button>` : ''}${L && avail(L) ? `<button class="btn" data-lens="${esc(L.id)}">${iconOf(L)} ${t('{lens}视角', { lens: esc(t(L.label)) })}</button>` : ''}${APP.openAdvisors ? `<button class="btn" data-adv="${y.adv}">🏛 ${t('顾问简报')}</button>` : ''}</div>`;
   document.body.appendChild(el);
   const r = btn.getBoundingClientRect(), w = Math.min(360, window.innerWidth - 16);
   el.style.width = w + 'px'; el.style.top = r.bottom + 6 + 'px'; el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
@@ -253,11 +264,11 @@ function buildDock() {
   const inQuick = cur && quick.some((L) => L.id === cur.id);
   const nOn = layersList().filter((l) => l.id !== 'resources' && layerOn(l)).length;
   dock.innerHTML = `
-    <button class="dk-btn dk-res${resourcesOn() ? ' on' : ''}" data-act="res" title="资源图标开 / 关（R）" aria-pressed="${resourcesOn()}"><span class="dk-ic">⛏️</span><span class="dk-l">资源</span></button>
-    <button class="dk-btn dk-lay${pops.layers ? ' open' : ''}" data-act="layers" title="地图图层" aria-expanded="${!!pops.layers}"><span class="dk-ic">🗂️</span><span class="dk-l">图层</span>${nOn ? `<b class="dk-badge">${nOn}</b>` : ''}</button>
+    <button class="dk-btn dk-res${resourcesOn() ? ' on' : ''}" data-act="res" title="${t('资源图标开 / 关（R）')}" aria-pressed="${resourcesOn()}"><span class="dk-ic">⛏️</span><span class="dk-l">${t('资源')}</span></button>
+    <button class="dk-btn dk-lay${pops.layers ? ' open' : ''}" data-act="layers" title="${t('地图图层')}" aria-expanded="${!!pops.layers}"><span class="dk-ic">🗂️</span><span class="dk-l">${t('图层')}</span>${nOn ? `<b class="dk-badge">${nOn}</b>` : ''}</button>
     <span class="dk-sep" aria-hidden="true"></span>
-    ${quick.map((L) => `<button class="dk-btn dk-q${cur?.id === L.id ? ' on' : ''}" data-lens="${esc(L.id)}" title="${esc(L.label + (L.desc ? '：' + L.desc : ''))}"><span class="dk-ic">${iconOf(L)}</span><span class="dk-l">${esc(shortOf(L))}</span></button>`).join('')}
-    <button class="dk-btn dk-pick${pops.picker ? ' open' : ''}${cur && !inQuick ? ' on' : ''}" data-act="pick" title="选择视角（L / Shift+L 循环）" aria-expanded="${!!pops.picker}"><span class="dk-l">${cur && !inQuick ? esc(cur.label) : '视角'}</span><span class="dk-caret">▾</span></button>`;
+    ${quick.map((L) => `<button class="dk-btn dk-q${cur?.id === L.id ? ' on' : ''}" data-lens="${esc(L.id)}" title="${esc(lensTip(L))}"><span class="dk-ic">${iconOf(L)}</span><span class="dk-l">${esc(shortOf(L))}</span></button>`).join('')}
+    <button class="dk-btn dk-pick${pops.picker ? ' open' : ''}${cur && !inQuick ? ' on' : ''}" data-act="pick" title="${t('选择视角（L / Shift+L 循环）')}" aria-expanded="${!!pops.picker}"><span class="dk-l">${cur && !inQuick ? esc(t(cur.label)) : t('视角')}</span><span class="dk-caret">▾</span></button>`;
 }
 function sync() { buildDock(); }
 
@@ -267,12 +278,12 @@ function openLayers() {
   const el = document.createElement('div'); el.className = 'panel tb-pop tb-layers'; el.setAttribute('role', 'dialog');
   const render = () => {
     const list = layersList().filter((l) => l.id !== 'resources' && (APP.prefs?.religion || !/faith|religion/.test(l.id)));
-    el.innerHTML = `<div class="tp-head"><span>地图图层</span><button class="icon-btn tp-x" aria-label="关闭">✕</button></div>
-      ${list.length ? list.map((l) => `<label class="ly-row" title="${esc(l.src || l.desc || '')}"><span class="ly-ic">${l.icon || '◆'}</span><span class="ly-l">${esc(l.label)}${l.desc ? `<small>${esc(l.desc)}</small>` : ''}</span><input type="checkbox" class="sw" data-id="${esc(l.id)}"${layerOn(l) ? ' checked' : ''}><i class="sw-track" aria-hidden="true"></i></label>`).join('') : '<p class="ly-none">暂无可切换的图层（道路、铁路、港口机场、奇观由地图图层模块提供）。</p>'}`;
+    el.innerHTML = `<div class="tp-head"><span>${t('地图图层')}</span><button class="icon-btn tp-x" aria-label="${t('关闭')}">✕</button></div>
+      ${list.length ? list.map((l) => `<label class="ly-row" title="${esc(t(l.src || l.desc || ''))}"><span class="ly-ic">${l.icon || '◆'}</span><span class="ly-l">${esc(t(l.label))}${l.desc ? `<small>${esc(t(l.desc))}</small>` : ''}</span><input type="checkbox" class="sw" data-id="${esc(l.id)}"${layerOn(l) ? ' checked' : ''}><i class="sw-track" aria-hidden="true"></i></label>`).join('') : `<p class="ly-none">${t('暂无可切换的图层（道路、铁路、港口机场、奇观由地图图层模块提供）。')}</p>`}`;
   };
   render();
   // 显示偏好：宗教相关内容（默认隐藏；切换后重新载入页面）
-  el.insertAdjacentHTML('beforeend', `<div class="ly-sep"></div><label class="ly-row" title="信仰产出、宗教场所 / 信众估计视角、省面板的「最突出：信仰」。默认隐藏；也可用地址参数 religion=1 打开"><span class="ly-ic">🛐</span><span class="ly-l">显示宗教 / 信仰内容<small>默认隐藏 · 切换后重新载入</small></span><input type="checkbox" class="sw" data-pref="religion"${APP.prefs?.religion ? ' checked' : ''}></label>`);
+  el.insertAdjacentHTML('beforeend', `<div class="ly-sep"></div><label class="ly-row" title="${t('信仰产出、宗教场所 / 信众估计视角、省面板的「最突出：信仰」。默认隐藏；也可用地址参数 religion=1 打开')}"><span class="ly-ic">🛐</span><span class="ly-l">${t('显示宗教 / 信仰内容')}<small>${t('默认隐藏 · 切换后重新载入')}</small></span><input type="checkbox" class="sw" data-pref="religion"${APP.prefs?.religion ? ' checked' : ''}></label>`);
   el.addEventListener('change', (e) => { const p = e.target.closest('input[data-pref="religion"]'); if (p) { import('./prefs.js').then((m) => m.setReligion(p.checked)); return; } });
   el.addEventListener('change', (e) => { const t = e.target.closest('input[data-id]'); if (!t) return; const l = layersList().find((x) => x.id === t.dataset.id); if (l) setLayer(l, t.checked); });
   el.addEventListener('click', (e) => { if (e.target.closest('.tp-x')) closePop('layers'); });
@@ -300,22 +311,22 @@ function placePop(el) {
 // ---------- 视角选择卡 ----------
 function openPicker(view = 'groups') {
   closeAll();
-  const el = document.createElement('div'); el.className = 'panel tb-pop tb-picker'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '选择视角');
+  const el = document.createElement('div'); el.className = 'panel tb-pop tb-picker'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('选择视角'));
   const cur = APP.state.lens?.id;
-  const tile = (L) => `<button class="lp-tile${L.id === cur ? ' on' : ''}" data-lens="${esc(L.id)}" title="${esc(L.label + (L.desc ? '：' + L.desc : ''))}"><span class="lp-med">${iconOf(L)}</span><span class="lp-n">${esc(shortOf(L))}</span><i class="lp-strip" style="background:${stripOf(L)}"></i></button>`;
+  const tile = (L) => `<button class="lp-tile${L.id === cur ? ' on' : ''}" data-lens="${esc(L.id)}" title="${esc(lensTip(L))}"><span class="lp-med">${iconOf(L)}</span><span class="lp-n">${esc(shortOf(L))}</span><i class="lp-strip" style="background:${stripOf(L)}"></i></button>`;
   const groupsView = () => {
     const gs = lensGroups(); const nMore = moreLenses().length;
-    return `<div class="tp-head"><span>选择视角</span><button class="icon-btn tp-x" aria-label="关闭">✕</button></div>
+    return `<div class="tp-head"><span>${t('选择视角')}</span><button class="icon-btn tp-x" aria-label="${t('关闭')}">✕</button></div>
       <div class="lp-grid">${gs.map((g) => `<section class="lp-g"><h4><span>${g.icon}</span>${esc(g.name)}</h4><div class="lp-tiles">${g.lenses.map(tile).join('')}</div></section>`).join('')}</div>
-      ${nMore ? `<button class="lp-more" data-view="more">更多字段… <small>${nMore} 个逐字段视角</small> ›</button>` : ''}`;
+      ${nMore ? `<button class="lp-more" data-view="more">${t('更多字段…')} <small>${t('{n} 个逐字段视角', { n: nMore })}</small> ›</button>` : ''}`;
   };
   const moreView = () => {
     const groups = new Map();
     for (const L of moreLenses()) { if (!groups.has(L.group)) groups.set(L.group, []); groups.get(L.group).push(L); }
-    return `<div class="tp-head"><button class="lp-back" data-view="groups" aria-label="返回">‹</button><span>全部字段</span><button class="icon-btn tp-x" aria-label="关闭">✕</button></div>
-      <input type="search" class="lp-q" placeholder="搜索字段，如「医生」「降水」…" aria-label="搜索字段">
-      <p class="lp-note">每个数值字段一个视角，直接按格值着色。行政单位的值铺到格时以该单位为分辨率，见各字段说明。</p>
-      <div class="lp-list">${[...groups].map(([g, list]) => `<div class="lp-lg"><div class="lp-lgt">${esc(g)}</div>${list.map((L) => `<button data-lens="${esc(L.id)}" class="${L.id === cur ? 'on' : ''}" title="${esc(L.desc || '')}">${esc(L.label)}</button>`).join('')}</div>`).join('')}</div>`;
+    return `<div class="tp-head"><button class="lp-back" data-view="groups" aria-label="${t('返回')}">‹</button><span>${t('全部字段')}</span><button class="icon-btn tp-x" aria-label="${t('关闭')}">✕</button></div>
+      <input type="search" class="lp-q" placeholder="${t('搜索字段，如「医生」「降水」…')}" aria-label="${t('搜索字段')}">
+      <p class="lp-note">${t('每个数值字段一个视角，直接按格值着色。行政单位的值铺到格时以该单位为分辨率，见各字段说明。')}</p>
+      <div class="lp-list">${[...groups].map(([g, list]) => `<div class="lp-lg"><div class="lp-lgt">${esc(t(g))}</div>${list.map((L) => `<button data-lens="${esc(L.id)}" class="${L.id === cur ? 'on' : ''}" title="${esc(t(L.desc || ''))}">${esc(t(L.label))}</button>`).join('')}</div>`).join('')}</div>`;
   };
   const show = (v) => {
     el.innerHTML = v === 'more' ? moreView() : groupsView(); el.dataset.view = v;
@@ -340,16 +351,16 @@ function openPicker(view = 'groups') {
 // 图例
 // ======================================================================
 let band = null; // {t0, t1, locked, tArr, prevHL}
-const BETTER = { 1: ['▲ 高者为佳', 'good'], '-1': ['▲ 高者为劣', 'bad'] };
+const BETTER = { 1: [t('▲ 高者为佳'), 'good'], '-1': [t('▲ 高者为劣'), 'bad'] };
 function legendSources(L) {
-  if ((L.layers || []).includes('civ') || String(L.id).startsWith('civ:')) return '国家统计局等，详见百科';
-  return (L.layers || []).map((id) => STORE.meta(id)).filter(Boolean).flatMap((m) => m.sources.map((s) => s.publisher || s.name)).filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 3).join('、');
+  if ((L.layers || []).includes('civ') || String(L.id).startsWith('civ:')) return t('国家统计局等，详见百科');
+  return (L.layers || []).map((id) => STORE.meta(id)).filter(Boolean).flatMap((m) => m.sources.map((s) => s.publisher || s.name)).filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 3).map(dn).join(CJK ? '、' : ', ');
 }
 function renderLegend(L, res, el) {
   clearBand(true);
   const isT = L.id === TERRAIN_ID;
   const leg = res.legend || {};
-  const unit = leg.unit && !/^(类别|code|id)$/.test(leg.unit) ? leg.unit : '';
+  const unit = leg.unit && !/^(类别|code|id)$/.test(leg.unit) ? t(leg.unit) : '';
   let body = '';
   if (leg.type === 'scale' && leg.scale) {
     const s = leg.scale; const ticks = leg.ticks || s.ticks || [];
@@ -357,20 +368,20 @@ function renderLegend(L, res, el) {
     const tk = ticks.map((t, k) => `<span>${k === 0 ? '≤' : k === ticks.length - 1 ? '≥' : ''}${esc(fmt(t))}</span>`).join('');
     const bt = BETTER[META[L.id]?.better];
     const src = /来源/.test(res.legendExtra || '') ? '' : legendSources(L);
-    body = `<div class="lg-scale" title="拖动选区间；拖两端的滑块调整">
+    body = `<div class="lg-scale" title="${t('拖动选区间；拖两端的滑块调整')}">
         <canvas class="lg-hist" height="38"></canvas><div class="lg-bandbox"></div><div class="lg-h lg-h0" hidden aria-hidden="true"></div><div class="lg-h lg-h1" hidden aria-hidden="true"></div>
         <div class="lg-ramp" style="background:linear-gradient(90deg,${s.pal.join(',')})"></div>
       </div>
       <div class="lg-ticks">${tk}</div>
-      <div class="lg-range"><span class="lg-rv">拖动直方图选区间，或用右侧快捷按钮</span><span class="lg-qb" role="group" aria-label="区间快捷"><button type="button" data-q="top" title="数值最高的 10% 格子（与边界值相同的格子一并计入）">前10%</button><button type="button" data-q="bot" title="数值最低的 10% 格子（与边界值相同的格子一并计入）">后10%</button><button type="button" data-q="all" title="清除区间，显示全部">全部</button></span></div>
-      <div class="lg-meta">${bt ? `<span class="${bt[1]}">${bt[0]}</span>` : ''}${s.scale === 'log' ? '<span>对数色阶</span>' : ''}${src ? `<span>来源：${esc(src)}</span>` : ''}</div>
-      <div class="lg-hint">悬停预览，拖动锁定区间<button class="lg-clear" hidden>清除筛选</button></div>
-      <div class="lg-nd"><i style="background:${APP.mods.civlenses?.NODATA || '#2a2f36'}"></i>无数据</div><div class="lg-nd"><i style="background:${APP.mods.civlenses?.NOSTATS_FILL || '#aab4bf'}"></i>台湾省、香港、澳门暂无统计数据</div>`;
+      <div class="lg-range"><span class="lg-rv">${t('拖动直方图选区间，或用右侧快捷按钮')}</span><span class="lg-qb" role="group" aria-label="${t('区间快捷')}"><button type="button" data-q="top" title="${t('数值最高的 10% 格子（与边界值相同的格子一并计入）')}">${t('前10%')}</button><button type="button" data-q="bot" title="${t('数值最低的 10% 格子（与边界值相同的格子一并计入）')}">${t('后10%')}</button><button type="button" data-q="all" title="${t('清除区间，显示全部')}">${t('全部')}</button></span></div>
+      <div class="lg-meta">${bt ? `<span class="${bt[1]}">${bt[0]}</span>` : ''}${s.scale === 'log' ? `<span>${t('对数色阶')}</span>` : ''}${src ? `<span>${t('来源：{src}', { src: esc(src) })}</span>` : ''}</div>
+      <div class="lg-hint">${t('悬停预览，拖动锁定区间')}<button class="lg-clear" hidden>${t('清除筛选')}</button></div>
+      <div class="lg-nd"><i style="background:${APP.mods.civlenses?.NODATA || '#2a2f36'}"></i>${t('无数据')}</div><div class="lg-nd"><i style="background:${APP.mods.civlenses?.NOSTATS_FILL || '#aab4bf'}"></i>${t('台湾省、香港、澳门暂无统计数据')}</div>`;
   } else if (leg.type === 'cats' && leg.items?.length) {
     const fill = APP.map.fill;
     const counts = new Map(leg.items.map(([c]) => [c, 0]));
     for (let i = 0; i < fill.length; i++) { const f = fill[i]; if (counts.has(f) && STORE.grid.county[i] >= 0) counts.set(f, counts.get(f) + 1); }
-    body = `<div class="lg-cats">${leg.items.map(([c, n]) => { const k = counts.get(c); return k ? `<button class="lg-cat" data-c="${esc(c)}" title="只显示「${esc(n)}」（${k} 格）"><i style="background:${c}"></i>${esc(n)}</button>` : `<span class="lg-cat"><i style="background:${c}"></i>${esc(n)}</span>`; }).join('')}</div>`;
+    body = `<div class="lg-cats">${leg.items.map(([c, n]) => { const k = counts.get(c); return k ? `<button class="lg-cat" data-c="${esc(c)}" title="${t('只显示「{n}」（{k} 格）', { n: esc(t(n)), k })}"><i style="background:${c}"></i>${esc(t(n))}</button>` : `<span class="lg-cat"><i style="background:${c}"></i>${esc(t(n))}</span>`; }).join('')}</div>`;
   }
   const extra = res.legendExtra ? `<div class="lx">${res.legendExtra}</div>` : '';
   const hasMeta = /lx-meta/.test(res.legendExtra || '');
@@ -378,8 +389,8 @@ function renderLegend(L, res, el) {
   el.classList.toggle('compact', window.innerWidth <= 720); // 手机：默认只显示标题与色带，点标题展开
   // 地形视角：原作不显示图例卡；这里只留一条标题（点标题 / ⓘ 展开地形分类与诚实说明）
   el.classList.toggle('lg-terrain', isT);
-  el.innerHTML = `<div class="lg-head"><span class="lg-ic">${iconOf(L)}</span><div class="lg-name">${esc(L.label)}${unit ? ` <small>${esc(unit)}</small>` : ''}</div>${hasMeta || isT ? '<button class="lg-info" title="年份 · 分辨率 · 来源" aria-expanded="false">ⓘ</button>' : ''}${isT ? '' : '<button class="icon-btn lg-x" title="关闭视角，回到地形" aria-label="回到地形">✕</button>'}</div>
-    ${L.desc ? `<div class="lg-desc">${esc(L.desc)}</div>` : ''}${body}${extra}`;
+  el.innerHTML = `<div class="lg-head"><span class="lg-ic">${iconOf(L)}</span><div class="lg-name">${esc(t(L.label))}${unit ? ` <small>${esc(unit)}</small>` : ''}</div>${hasMeta || isT ? `<button class="lg-info" title="${t('年份 · 分辨率 · 来源')}" aria-expanded="false">ⓘ</button>` : ''}${isT ? '' : `<button class="icon-btn lg-x" title="${t('关闭视角，回到地形')}" aria-label="${t('回到地形')}">✕</button>`}</div>
+    ${L.desc ? `<div class="lg-desc">${esc(t(L.desc))}</div>` : ''}${body}${extra}`;
   if (leg.type === 'scale' && leg.scale) setupScale(el, res);
   pushRecent(L.id); sync();
   pops.picker && closePop('picker');
@@ -409,7 +420,7 @@ function setupScale(el, res) {
   requestAnimationFrame(() => drawHist(cv, res));
   RANGE = null;
   if (!res.values) { $('.lg-hint', el).hidden = true; if (qb) qb.hidden = true; return; }
-  const s = res.legend.scale, vals = res.values, cty = STORE.grid.county, unit = res.legend.unit || '';
+  const s = res.legend.scale, vals = res.values, cty = STORE.grid.county, unit = t(res.legend.unit || '');
   // ---- 预处理：有值的大陆格按数值升序 ----
   const idx = []; for (let i = 0; i < vals.length; i++) { const v = vals[i]; if (cty[i] >= 0 && v != null && isFinite(v)) idx.push(i); }
   const order = Uint32Array.from(idx).sort((a, b) => vals[a] - vals[b]);
@@ -432,9 +443,9 @@ function setupScale(el, res) {
     // 快捷「前 / 后 10%」按数值切：边界值有大量并列（如很多格都是 0）时，同值的格子一并计入，占比会超过 10%，在提示里说明
     if (band.q && cnt) {
       const edge = band.q === 'top' ? sv[a] : sv[b - 1], ties = upperIdx(edge) - lowerIdx(edge);
-      if (Math.abs(cnt / n - 0.1) >= 0.005) tie = `；含并列：${fmt(edge)}${unit ? ' ' + unit : ''} 有 ${ties.toLocaleString('zh-CN')} 格同值，一并计入，所以不是正好 10%`;
+      if (Math.abs(cnt / n - 0.1) >= 0.005) tie = t('；含并列：{v} 有 {n} 格同值，一并计入，所以不是正好 10%', { v: fmt(edge) + (unit ? ' ' + unit : ''), n: ties.toLocaleString(LOCALE) });
     }
-    if (rv) rv.textContent = cnt ? `${fmt(sv[a])} – ${fmt(sv[b - 1])}${unit ? ' ' + unit : ''} · ${cnt.toLocaleString('zh-CN')} 格（${(cnt / n * 100).toFixed(cnt / n < 0.1 ? 1 : 0)}%）${tie}` : '区间内没有格子';
+    if (rv) rv.textContent = cnt ? t('{a} – {b}{u} · {n} 格（{p}%）{tie}', { a: fmt(sv[a]), b: fmt(sv[b - 1]), u: unit ? ' ' + unit : '', n: cnt.toLocaleString(LOCALE), p: (cnt / n * 100).toFixed(cnt / n < 0.1 ? 1 : 0), tie }) : t('区间内没有格子');
     if (!raf) raf = requestAnimationFrame(() => {
       raf = 0; if (!band || band.v0 == null) return;
       const a2 = band.v0 === -Infinity ? 0 : lowerIdx(band.v0), b2 = band.v1 === Infinity ? n : upperIdx(band.v1);
@@ -505,7 +516,7 @@ function clearBand(silent) {
   if (!band) return;
   const prev = band.prevHL; band = null;
   APP.map.highlight = prev && prev.size ? prev : null; APP.map.redraw();
-  if (!silent) { const bb = $('#legend .lg-bandbox'); if (bb) bb.style.display = 'none'; const c = $('#legend .lg-clear'); if (c) c.hidden = true; $('#legend .lg-cat.on')?.classList.remove('on'); document.querySelectorAll('#legend .lg-h').forEach((h) => { h.hidden = true; }); document.querySelectorAll('#legend .lg-qb button.on').forEach((b) => b.classList.remove('on')); const rv = $('#legend .lg-rv'); if (rv) rv.textContent = '拖动直方图选区间，或用右侧快捷按钮'; }
+  if (!silent) { const bb = $('#legend .lg-bandbox'); if (bb) bb.style.display = 'none'; const c = $('#legend .lg-clear'); if (c) c.hidden = true; $('#legend .lg-cat.on')?.classList.remove('on'); document.querySelectorAll('#legend .lg-h').forEach((h) => { h.hidden = true; }); document.querySelectorAll('#legend .lg-qb button.on').forEach((b) => b.classList.remove('on')); const rv = $('#legend .lg-rv'); if (rv) rv.textContent = t('拖动直方图选区间，或用右侧快捷按钮'); }
 }
 function bindLegend() {
   const el = $('#legend');

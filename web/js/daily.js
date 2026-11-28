@@ -12,6 +12,8 @@
 //   · 随机两座城市 + 一个指标（人口、GDP、人均 GDP、收入、大学文化程度、六项产出），猜哪个更高，连对计分。
 //   · 只抽两城都有值的指标；最高分存本机。
 import { noFaith } from './prefs.js';
+import { t, pn, dn, isZh, LOCALE } from './i18n.js';
+import { fmt } from './scales.js';
 
 let APP = null, STORE = null, T = null;
 const NOSTATS = new Set([710000, 810000, 820000]);
@@ -42,12 +44,13 @@ function places() {
   const py = STORE.grid.py || {};
   const cityPt = new Map((STORE.layers.civ?.cities || []).map((c) => [c.adcode, c]));
   const out = [];
-  for (const c of STORE.counties) if (!NOSTATS.has(c.prov) && isFinite(c.lon)) out.push({ kind: 'county', ad: c.adcode, name: c.name, sub: [STORE.cityName(c.city), STORE.provName(c.prov)].filter((x, i, a) => x && a.indexOf(x) === i).join(' · '), lon: c.lon, lat: c.lat, py: py.county?.[c.idx] || '' });
+  // name 保留中文（搜索匹配用），显示时 pn()；sub 只用于显示
+  for (const c of STORE.counties) if (!NOSTATS.has(c.prov) && isFinite(c.lon)) out.push({ kind: 'county', ad: c.adcode, name: c.name, sub: [STORE.cityName(c.city), STORE.provName(c.prov)].filter((x, i, a) => x && a.indexOf(x) === i).map(pn).join(' · '), lon: c.lon, lat: c.lat, py: py.county?.[c.idx] || '' });
   for (const [ad, c] of Object.entries(STORE.grid.cities)) {
     const p = cityPt.get(+ad); if (!p || !isFinite(p.lon) || NOSTATS.has(p.prov)) continue;
     // 不设区的市与其唯一县级单位同码：只列一次（作为县级单位）
     if (out.some((o) => o.kind === 'county' && o.ad === +ad)) continue;
-    out.push({ kind: 'city', ad: +ad, name: c.name, sub: c.provName || '', lon: p.lon, lat: p.lat, py: py.city?.[ad] || '' });
+    out.push({ kind: 'city', ad: +ad, name: c.name, sub: pn(c.provName || ''), lon: p.lon, lat: p.lat, py: py.city?.[ad] || '' });
   }
   PLACES = out; return out;
 }
@@ -60,40 +63,47 @@ function search(q) {
 }
 
 // ---------- 线索 ----------
-const REGION = (prov) => { const p = Math.floor(prov / 10000); return p <= 15 ? '华北' : p <= 23 ? '东北' : p <= 37 ? '华东' : p <= 43 ? '华中' : p <= 46 ? '华南' : p <= 54 ? '西南' : '西北'; };
-const REGION_NOTE = '七大地理分区：华北（京津冀晋蒙）、东北、华东（沪苏浙皖闽赣鲁）、华中（豫鄂湘）、华南（粤桂琼）、西南（渝川黔滇藏）、西北（陕甘青宁新）';
-const bucket = (v, steps, fmt) => { for (let k = 0; k < steps.length; k++) if (v < steps[k]) return k === 0 ? `不到 ${fmt(steps[0])}` : `${fmt(steps[k - 1])}–${fmt(steps[k])}`; return `${fmt(steps[steps.length - 1])} 以上`; };
+const REGION = (prov) => { const p = Math.floor(prov / 10000); return p <= 15 ? t('华北') : p <= 23 ? t('东北') : p <= 37 ? t('华东') : p <= 43 ? t('华中') : p <= 46 ? t('华南') : p <= 54 ? t('西南') : t('西北'); };
+const REGION_NOTE = t('七大地理分区：华北（京津冀晋蒙）、东北、华东（沪苏浙皖闽赣鲁）、华中（豫鄂湘）、华南（粤桂琼）、西南（渝川黔滇藏）、西北（陕甘青宁新）');
+const bucket = (v, steps, fmt) => { for (let k = 0; k < steps.length; k++) if (v < steps[k]) return k === 0 ? t('不到 {v}', { v: fmt(steps[0]) }) : `${fmt(steps[k - 1])}–${fmt(steps[k])}`; return t('{v} 以上', { v: fmt(steps[steps.length - 1]) }); };
 const TER = { grassland: '草原', plains: '平原', desert: '沙漠', tundra: '冻土', snow: '雪地', coast: '海岸', lake: '湖泊' };
-const REL = { hills: '丘陵', mountains: '山地' };
+const REL = { hills: t('丘陵'), mountains: t('山地') };
 function clues(c) {
   const H = STORE.layers.civ.hex, hexes = STORE.hexesOfCounty.get(c.adcode) || [];
   const count = (arr, f = (x) => x) => { const m = new Map(); for (const i of hexes) { const v = f(arr?.[i]); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1]); };
   // 地形：真实地表覆盖（ESA WorldCover 2021，terrain 图层 lc* 比例的县内平均）+ 起伏 + 平均海拔
   const TH = STORE.layers.terrain?.hex || {};
-  const LC = [['lcCrop', '耕地'], ['lcTree', '林地'], ['lcGrass', '草地'], ['lcShrub', '灌丛'], ['lcBare', '裸地 / 荒漠'], ['lcSnow', '冰雪'], ['lcWater', '水域'], ['lcWetland', '湿地'], ['lcBuilt', '城镇建成区']];
+  const LC = [['lcCrop', t('耕地')], ['lcTree', t('林地')], ['lcGrass', t('草地')], ['lcShrub', t('灌丛')], ['lcBare', t('裸地 / 荒漠')], ['lcSnow', t('冰雪')], ['lcWater', t('水域')], ['lcWetland', t('湿地')], ['lcBuilt', t('城镇建成区')]];
   const lcAvg = LC.map(([k, n]) => [n, hexes.reduce((s, i) => s + (TH[k]?.[i] || 0), 0) / Math.max(1, hexes.length)]).sort((a, b) => b[1] - a[1]);
   const rel = count(H.relief, (r) => REL[r]);
   const elev = hexes.reduce((s, i) => s + (TH.elevMean?.[i] || 0), 0) / Math.max(1, hexes.length);
-  const terTxt = `${lcAvg[0][1] > 0 ? `${lcAvg[0][0]}（约 ${Math.round(lcAvg[0][1] * 100)}%）` : '未知地表'}，${rel[0] && rel[0][1] >= hexes.length * 0.3 ? rel[0][0] : '地势平坦'}，平均海拔约 ${elev >= 1000 ? (Math.round(elev / 100) * 100).toLocaleString('zh-CN') : Math.round(elev / 10) * 10} 米`;
+  const terTxt = t('地表以{cover}，{relief}，平均海拔约 {e} 米', {
+    cover: lcAvg[0][1] > 0 ? t('{name}（约 {p}%）', { name: lcAvg[0][0], p: Math.round(lcAvg[0][1] * 100) }) : t('未知地表'),
+    relief: rel[0] && rel[0][1] >= hexes.length * 0.3 ? rel[0][0] : t('地势平坦'),
+    e: elev >= 1000 ? (Math.round(elev / 100) * 100).toLocaleString(LOCALE) : Math.round(elev / 10) * 10,
+  });
   const pop = tv('county', 'population.pop2025', c.adcode), gdp = tv('county', 'economy.gdp2025', c.adcode);
   const s2 = tv('county', 'economy.secondaryShare', c.adcode), s3 = tv('county', 'economy.tertiaryShare', c.adcode);
   let ind;
-  if (isN(s2) && isN(s3)) { const s1 = Math.max(0, 100 - s2 - s3); const top = [['第一产业（农林牧渔）', s1], ['第二产业（工业、建筑）', s2], ['第三产业（服务业）', s3]].sort((a, b) => b[1] - a[1])[0]; ind = `${top[0]}占 GDP 约 ${Math.round(top[1])}%`; }
-  else { const e2 = tv('county', 'census.secondaryShare', c.adcode), e3 = tv('county', 'census.tertiaryShare', c.adcode), e1 = tv('county', 'census.primaryShare', c.adcode); const top = [['农林牧渔', e1], ['工业、建筑', e2], ['服务业', e3]].filter(([, v]) => isN(v)).sort((a, b) => b[1] - a[1])[0]; ind = top ? `就业以${top[0]}为主（约 ${Math.round(top[1])}%，七普）` : '暂无产业结构数据'; }
+  if (isN(s2) && isN(s3)) { const s1 = Math.max(0, 100 - s2 - s3); const top = [[t('第一产业（农林牧渔）'), s1], [t('第二产业（工业、建筑）'), s2], [t('第三产业（服务业）'), s3]].sort((a, b) => b[1] - a[1])[0]; ind = t('{s}占 GDP 约 {p}%', { s: top[0], p: Math.round(top[1]) }); }
+  else { const e2 = tv('county', 'census.secondaryShare', c.adcode), e3 = tv('county', 'census.tertiaryShare', c.adcode), e1 = tv('county', 'census.primaryShare', c.adcode); const top = [[t('农林牧渔'), e1], [t('工业、建筑'), e2], [t('服务业'), e3]].filter(([, v]) => isN(v)).sort((a, b) => b[1] - a[1])[0]; ind = top ? t('就业以{s}为主（约 {p}%，七普）', { s: top[0], p: Math.round(top[1]) }) : t('暂无产业结构数据'); }
   // 特征：境内奇观 > 战略 / 奢侈资源 > 河流 > 沿海 / 内陆
   let feat = null;
   const W = (STORE.layers.civ.wonders || []).filter((w) => hexes.includes(w.hex));
-  if (W.length) feat = `境内有奇观「${W[0].name}」`;
-  if (!feat) { const R = STORE.layers.civ.resources || {}; const rs = count(H.resource, (r) => (r && R[r] && R[r].class !== 'bonus' ? R[r].label : null)); if (rs.length) feat = `境内有资源「${rs[0][0]}」（${rs[0][1]} 格）`; }
-  if (!feat) { const rv = STORE.layers.terrain?.hex?.riverName; const rn = rv ? count(rv) : []; if (rn.length) feat = `有「${rn[0][0]}」流经`; }
-  if (!feat) feat = hexes.some((i) => H.terrain?.[i] === 'coast') ? '沿海' : '不靠海';
+  if (W.length) feat = t('境内有奇观「{name}」', { name: dn(W[0].name) });
+  if (!feat) { const R = STORE.layers.civ.resources || {}; const rs = count(H.resource, (r) => (r && R[r] && R[r].class !== 'bonus' ? R[r].label : null)); if (rs.length) feat = t('境内有资源「{name}」（{n} 格）', { name: t(rs[0][0]), n: rs[0][1] }); }
+  if (!feat) { const rv = STORE.layers.terrain?.hex?.riverName; const rn = rv ? count(rv) : []; if (rn.length) feat = t('有「{name}」流经', { name: dn(rn[0][0]) }); }
+  if (!feat) feat = hexes.some((i) => H.terrain?.[i] === 'coast') ? t('沿海') : t('不靠海');
+  // 量级：简体中文保持「X 万」「X 亿元」；其他语言用 fmt() 换成 K / M / B 等
+  const popF = (v) => (isZh ? (v >= 1e4 ? v / 1e4 + ' 万' : v) : fmt(v));
+  const gdpF = (v) => (isZh ? v + ' 亿元' : fmt(v * 1e8, '元'));
   return [
-    ['⛰️', '地形', `地表以${terTxt}`],
-    ['🧭', '所在大区', REGION(c.prov)],
-    ['👥', '人口量级', bucket(pop, [1e5, 3e5, 6e5, 1e6, 2e6], (v) => (v >= 1e4 ? v / 1e4 + ' 万' : v)) + '（2025 年末，估计）'],
-    ['🏭', '主导产业', ind],
-    ['💰', 'GDP 量级', bucket(gdp, [50, 150, 300, 600, 1500], (v) => v + ' 亿元') + '（2025）'],
-    ['✨', '特征', feat],
+    ['⛰️', t('地形'), terTxt],
+    ['🧭', t('所在大区'), REGION(c.prov)],
+    ['👥', t('人口量级'), t('{v}（2025 年末，估计）', { v: bucket(pop, [1e5, 3e5, 6e5, 1e6, 2e6], popF) })],
+    ['🏭', t('主导产业'), ind],
+    ['💰', t('GDP 量级'), t('{v}（2025）', { v: bucket(gdp, [50, 150, 300, 600, 1500], gdpF) })],
+    ['✨', t('特征'), feat],
   ];
 }
 
@@ -140,7 +150,7 @@ function guess(p) {
 }
 function shareText() {
   const st = LS.get(K_STATS, {});
-  return `中华文明地图 · 每日猜地块 #${cur.no} ${cur.win ? cur.guesses.length : 'X'}/6\n${cur.guesses.map(square).join('')}\n${cur.guesses.map((g) => (g.win ? '🎯' : g.km + 'km' + g.dir)).join(' ')}\n${st.streak ? `🔥 连胜 ${st.streak}\n` : ''}${SITE}`;
+  return `${t('中华文明地图 · 每日猜地块 #{no} {score}/6', { no: cur.no, score: cur.win ? cur.guesses.length : 'X' })}\n${cur.guesses.map(square).join('')}\n${cur.guesses.map((g) => (g.win ? '🎯' : g.km + 'km' + g.dir)).join(' ')}\n${st.streak ? `${t('🔥 连胜 {n}', { n: st.streak })}\n` : ''}${SITE}`;
 }
 function renderDaily() {
   const body = document.querySelector('#game .gm-pane'); if (!body) return;
@@ -148,20 +158,20 @@ function renderDaily() {
   const st = LS.get(K_STATS, { played: 0, wins: 0, streak: 0, maxStreak: 0, dist: [0, 0, 0, 0, 0, 0] });
   const a = cur.ans;
   body.innerHTML = `
-    <div class="gm-sub">#${cur.no} · ${cur.date}（北京时间）· 今天全国同一题。猜出这个<b>县级单位</b>（县、区、县级市、旗），也可以先猜城市缩小范围。</div>
-    <ol class="gm-clues">${cur.clues.map(([ic, k, v], i) => `<li class="${i < nShown ? 'on' : ''}"><span class="ic">${ic}</span><b>${k}</b><span>${i < nShown ? esc(v) : `猜错 ${i} 次后解锁`}</span></li>`).join('')}</ol>
-    <div class="gm-guesses">${Array.from({ length: 6 }, (_, k) => { const g = cur.guesses[k]; return g ? `<div class="gm-g ${g.win ? 'win' : ''}"><span class="sq">${square(g)}</span><span class="nm">${esc(g.name)}${g.kind === 'city' ? '<small>城市</small>' : ''}</span><span class="km">${g.win ? '猜中！' : g.km.toLocaleString('zh-CN') + ' km'}</span><span class="dir">${g.dir}</span></div>` : `<div class="gm-g empty"><span class="sq">▫️</span><span class="nm">第 ${k + 1} 次</span></div>`; }).join('')}</div>
+    <div class="gm-sub">${t('#{no} · {date}（北京时间）· 今天全国同一题。猜出这个<b>县级单位</b>（县、区、县级市、旗），也可以先猜城市缩小范围。', { no: cur.no, date: cur.date })}</div>
+    <ol class="gm-clues">${cur.clues.map(([ic, k, v], i) => `<li class="${i < nShown ? 'on' : ''}"><span class="ic">${ic}</span><b>${k}</b><span>${i < nShown ? esc(v) : t('猜错 {n} 次后解锁', { n: i })}</span></li>`).join('')}</ol>
+    <div class="gm-guesses">${Array.from({ length: 6 }, (_, k) => { const g = cur.guesses[k]; return g ? `<div class="gm-g ${g.win ? 'win' : ''}"><span class="sq">${square(g)}</span><span class="nm">${esc(pn(g.name))}${g.kind === 'city' ? `<small>${t('城市')}</small>` : ''}</span><span class="km">${g.win ? t('猜中！') : g.km.toLocaleString(LOCALE) + ' km'}</span><span class="dir">${g.dir}</span></div>` : `<div class="gm-g empty"><span class="sq">▫️</span><span class="nm">${t('第 {n} 次', { n: k + 1 })}</span></div>`; }).join('')}</div>
     ${cur.done ? `
-      <div class="gm-result ${cur.win ? 'win' : ''}">${cur.win ? `🎉 ${cur.guesses.length} 次猜中` : '今天没猜中'}：<b>${esc(a.name)}</b>（${esc(STORE.cityName(a.city))} · ${esc(STORE.provName(a.prov))}）</div>
-      <div class="gm-acts"><button class="btn gm-share" type="button">📋 复制成绩</button><button class="btn gm-show" type="button">🗺️ 在地图上看</button></div>
-      <div class="gm-stats"><span>已玩 <b>${st.played}</b></span><span>胜率 <b>${st.played ? Math.round(st.wins / st.played * 100) : 0}%</b></span><span>连胜 <b>${st.streak}</b></span><span>最长 <b>${st.maxStreak}</b></span></div>
-      <div class="gm-note">明天 0 点（北京时间）出新题。</div>` : `
-      <div class="gm-input"><input type="search" class="gm-q" placeholder="输入县 / 区 / 城市（支持拼音，如 bj、kunshan）" autocomplete="off" aria-label="猜一个县或城市"><div class="gm-dd" role="listbox"></div></div>`}
-    <details class="gm-how"><summary>规则与数据</summary><p>距离是两地中心点的直线距离，箭头指向答案方向。方块：🟩 猜中，🟨 100 km 内，🟧 300 km 内，🟥 800 km 内，⬛ 更远。线索全部来自本图现有数据：地形（ESA WorldCover 2021 地表覆盖、格子起伏、平均海拔）、大区（${REGION_NOTE}）、人口（2025 年末县级估计，按市的 2025/2020 比例折算七普）、产业（县级三次产业结构）、GDP（2025）、特征（境内奇观、资源或河流）。战绩只存在你的浏览器里。</p></details>`;
+      <div class="gm-result ${cur.win ? 'win' : ''}">${t('{result}：<b>{name}</b>（{city} · {prov}）', { result: cur.win ? t('🎉 {n} 次猜中', { n: cur.guesses.length }) : t('今天没猜中'), name: esc(pn(a.name)), city: esc(pn(STORE.cityName(a.city))), prov: esc(pn(STORE.provName(a.prov))) })}</div>
+      <div class="gm-acts"><button class="btn gm-share" type="button">${t('📋 复制成绩')}</button><button class="btn gm-show" type="button">${t('🗺️ 在地图上看')}</button></div>
+      <div class="gm-stats"><span>${t('已玩 <b>{n}</b>', { n: st.played })}</span><span>${t('胜率 <b>{n}%</b>', { n: st.played ? Math.round(st.wins / st.played * 100) : 0 })}</span><span>${t('连胜 <b>{n}</b>', { n: st.streak })}</span><span>${t('最长 <b>{n}</b>', { n: st.maxStreak })}</span></div>
+      <div class="gm-note">${t('明天 0 点（北京时间）出新题。')}</div>` : `
+      <div class="gm-input"><input type="search" class="gm-q" placeholder="${t('输入县 / 区 / 城市（支持拼音，如 bj、kunshan）')}" autocomplete="off" aria-label="${t('猜一个县或城市')}"><div class="gm-dd" role="listbox"></div></div>`}
+    <details class="gm-how"><summary>${t('规则与数据')}</summary><p>${t('距离是两地中心点的直线距离，箭头指向答案方向。方块：🟩 猜中，🟨 100 km 内，🟧 300 km 内，🟥 800 km 内，⬛ 更远。线索全部来自本图现有数据：地形（ESA WorldCover 2021 地表覆盖、格子起伏、平均海拔）、大区（{regions}）、人口（2025 年末县级估计，按市的 2025/2020 比例折算七普）、产业（县级三次产业结构）、GDP（2025）、特征（境内奇观、资源或河流）。战绩只存在你的浏览器里。', { regions: REGION_NOTE })}</p></details>`;
   const inp = body.querySelector('.gm-q'), dd = body.querySelector('.gm-dd');
   if (inp) {
     let hits = [], act = 0;
-    const draw = () => { dd.innerHTML = hits.map((h, k) => `<div role="option" data-k="${k}" class="${k === act ? 'on' : ''}"><b>${esc(h.name)}</b><small>${h.kind === 'city' ? '城市 · ' : ''}${esc(h.sub)}</small></div>`).join(''); dd.hidden = !hits.length; };
+    const draw = () => { dd.innerHTML = hits.map((h, k) => `<div role="option" data-k="${k}" class="${k === act ? 'on' : ''}"><b>${esc(pn(h.name))}</b><small>${h.kind === 'city' ? t('城市') + ' · ' : ''}${esc(h.sub)}</small></div>`).join(''); dd.hidden = !hits.length; };
     inp.addEventListener('input', () => { hits = search(inp.value); act = 0; draw(); });
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (hits.length) { act = (act + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; draw(); } }
@@ -170,20 +180,22 @@ function renderDaily() {
     dd.addEventListener('click', (e) => { const o = e.target.closest('[data-k]'); if (o) guess(hits[+o.dataset.k]); });
     setTimeout(() => inp.focus(), 50);
   }
-  body.querySelector('.gm-share')?.addEventListener('click', async (e) => { const t = shareText(); try { await navigator.clipboard.writeText(t); e.target.textContent = '✅ 已复制'; } catch { window.prompt('复制成绩：', t); } });
+  body.querySelector('.gm-share')?.addEventListener('click', async (e) => { const txt = shareText(); try { await navigator.clipboard.writeText(txt); e.target.textContent = t('✅ 已复制'); } catch { window.prompt(t('复制成绩：'), txt); } });
   body.querySelector('.gm-show')?.addEventListener('click', () => { APP.closeModal?.(); APP.focusPlace({ kind: 'county', ad: a.adcode, name: a.name }); });
 }
 
 // ---------- 城市对决 ----------
 let duel = { score: 0, q: null, answered: false };
 const DUEL_METRICS = () => [
-  { key: 'pop', label: '常住人口', unit: '万人', get: (c) => (c.pop && !c.pop.est ? c.pop.value / 1e4 : null), f: (v) => v.toFixed(v >= 100 ? 0 : 1) },
-  { key: 'gdp', label: 'GDP（2025）', unit: '亿元', get: (c) => c.gdp?.value ?? null, f: (v) => Math.round(v).toLocaleString('zh-CN') },
-  { key: 'gdppc', label: '人均 GDP', unit: '元', get: (c) => c.gdpPerCap?.value ?? null, f: (v) => Math.round(v).toLocaleString('zh-CN') },
-  { key: 'income', label: '居民人均可支配收入', unit: '元', get: (c) => tv('city', 'livelihood.income', c.adcode), f: (v) => Math.round(v).toLocaleString('zh-CN') },
-  { key: 'college', label: '每 10 万人大学文化程度', unit: '人', get: (c) => tv('city', 'census.collegePer100k', c.adcode), f: (v) => Math.round(v).toLocaleString('zh-CN') },
-  ...[['food', '食物产出'], ['production', '生产力产出'], ['science', '科技产出'], ['culture', '文化产出'], ['faith', '信仰产出']].filter(([k]) => noFaith(k)).map(([k, l]) => ({ key: 'y_' + k, label: l, unit: '点', get: (c) => c.yields?.[k] ?? null, f: (v) => Math.round(v).toLocaleString('zh-CN') })),
+  { key: 'pop', label: t('常住人口'), unit: '万人', get: (c) => (c.pop && !c.pop.est ? c.pop.value / 1e4 : null), f: (v) => v.toFixed(v >= 100 ? 0 : 1) },
+  { key: 'gdp', label: t('GDP（2025）'), unit: '亿元', get: (c) => c.gdp?.value ?? null, f: (v) => Math.round(v).toLocaleString(LOCALE) },
+  { key: 'gdppc', label: t('人均 GDP'), unit: '元', get: (c) => c.gdpPerCap?.value ?? null, f: (v) => Math.round(v).toLocaleString(LOCALE) },
+  { key: 'income', label: t('居民人均可支配收入'), unit: '元', get: (c) => tv('city', 'livelihood.income', c.adcode), f: (v) => Math.round(v).toLocaleString(LOCALE) },
+  { key: 'college', label: t('每 10 万人大学文化程度'), unit: '人', get: (c) => tv('city', 'census.collegePer100k', c.adcode), f: (v) => Math.round(v).toLocaleString(LOCALE) },
+  ...[['food', t('食物产出')], ['production', t('生产力产出')], ['science', t('科技产出')], ['culture', t('文化产出')], ['faith', t('信仰产出')]].filter(([k]) => noFaith(k)).map(([k, l]) => ({ key: 'y_' + k, label: l, unit: '点', get: (c) => c.yields?.[k] ?? null, f: (v) => Math.round(v).toLocaleString(LOCALE) })),
 ];
+// 数值 + 单位：简体中文保持原样；其他语言交给 fmt()（「万人」「亿元」在非汉字圈换成 K / M / B）
+const duelVal = (m, v) => (isZh ? `${m.f(v)} ${m.unit}` : fmt(v, m.unit));
 function newDuel() {
   const cities = (STORE.layers.civ.cities || []).filter((c) => !NOSTATS.has(c.prov) && c.adcode !== 460300);
   const ms = DUEL_METRICS();
@@ -199,13 +211,13 @@ function renderDuel() {
   const body = document.querySelector('#game .gm-pane'); if (!body) return;
   if (!duel.q) newDuel();
   const { m, a, b, va, vb } = duel.q, best = LS.get(K_DUEL, 0);
-  const card = (c, v, side) => `<button class="gm-city ${duel.answered ? ((side === 'a' ? va > vb : vb > va) ? 'gm-hi' : 'gm-lo') : ''}" data-side="${side}" type="button"${duel.answered ? ' disabled' : ''}><b>${esc(c.name)}</b><small>${esc(c.provName || '')}</small>${duel.answered ? `<span class="v">${esc(m.f(v))} ${esc(m.unit)}</span>` : ''}</button>`;
+  const card = (c, v, side) => `<button class="gm-city ${duel.answered ? ((side === 'a' ? va > vb : vb > va) ? 'gm-hi' : 'gm-lo') : ''}" data-side="${side}" type="button"${duel.answered ? ' disabled' : ''}><b>${esc(pn(c.name))}</b><small>${esc(pn(c.provName || ''))}</small>${duel.answered ? `<span class="v">${esc(duelVal(m, v))}</span>` : ''}</button>`;
   body.innerHTML = `
-    <div class="gm-sub">哪座城市的 <b>${esc(m.label)}</b> 更高？连对计分，答错重来。</div>
+    <div class="gm-sub">${t('哪座城市的 <b>{m}</b> 更高？连对计分，答错重来。', { m: esc(m.label) })}</div>
     <div class="gm-duel">${card(a, va, 'a')}<span class="vs">VS</span>${card(b, vb, 'b')}</div>
-    <div class="gm-score"><span>本轮 <b>${duel.score}</b></span><span>最高 <b>${best}</b></span></div>
-    ${duel.answered ? `<div class="gm-acts"><button class="btn gm-next" type="button">${duel.last ? '下一题 ▶' : '再来一局 ↻'}</button></div>` : ''}
-    <div class="gm-note">数据：人口为 2025 年末（不含估算值的城市）；GDP、人均 GDP 为 2025；收入为各市最新公报；大学文化程度为七普 2020；产出为本图合成点数。</div>`;
+    <div class="gm-score"><span>${t('本轮 <b>{n}</b>', { n: duel.score })}</span><span>${t('最高 <b>{n}</b>', { n: best })}</span></div>
+    ${duel.answered ? `<div class="gm-acts"><button class="btn gm-next" type="button">${duel.last ? t('下一题 ▶') : t('再来一局 ↻')}</button></div>` : ''}
+    <div class="gm-note">${t('数据：人口为 2025 年末（不含估算值的城市）；GDP、人均 GDP 为 2025；收入为各市最新公报；大学文化程度为七普 2020；产出为本图合成点数。')}</div>`;
   body.querySelectorAll('.gm-city').forEach((btn) => btn.onclick = () => {
     if (duel.answered) return; duel.answered = true;
     const ok = btn.dataset.side === 'a' ? va > vb : vb > va; duel.last = ok;
@@ -219,12 +231,12 @@ function renderDuel() {
 let tab = 'daily';
 async function open(which) {
   if (which) tab = which;
-  const root = APP.openModal(`<div id="game"><header class="gm-head"><span class="gm-title">🎯 游戏</span><span class="gm-tabs" role="tablist"><button type="button" role="tab" data-tab="daily">每日猜地块</button><button type="button" role="tab" data-tab="duel">城市对决</button></span></header><div class="gm-pane"><div class="gm-loading">正在载入数据…</div></div></div>`);
+  const root = APP.openModal(`<div id="game"><header class="gm-head"><span class="gm-title">${t('🎯 游戏')}</span><span class="gm-tabs" role="tablist"><button type="button" role="tab" data-tab="daily">${t('每日猜地块')}</button><button type="button" role="tab" data-tab="duel">${t('城市对决')}</button></span></header><div class="gm-pane"><div class="gm-loading">${t('正在载入数据…')}</div></div></div>`);
   root.closest('.modal-card')?.classList.add('gm-card');
   const sync = () => root.querySelectorAll('.gm-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   root.querySelector('.gm-tabs').onclick = (e) => { const b = e.target.closest('button[data-tab]'); if (!b) return; tab = b.dataset.tab; sync(); tab === 'daily' ? renderDaily() : renderDuel(); };
   sync();
-  if (!T) { try { T = await STORE.loadTable(); } catch (e) { root.querySelector('.gm-pane').innerHTML = `<div class="gm-loading">数据载入失败：${esc(e.message)}</div>`; return; } }
+  if (!T) { try { T = await STORE.loadTable(); } catch (e) { root.querySelector('.gm-pane').innerHTML = `<div class="gm-loading">${t('数据载入失败：{msg}', { msg: esc(e.message) })}</div>`; return; } }
   if (!cur || cur.date !== todayCN()) loadToday();
   tab === 'daily' ? renderDaily() : renderDuel();
 }
@@ -233,7 +245,7 @@ export async function install(app) {
   APP = app; STORE = app.store;
   if (!STORE.has('civ')) return;
   if (!document.querySelector('link[data-mod="daily"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/daily.css'; l.dataset.mod = 'daily'; document.head.appendChild(l); }
-  app.topButtons('游戏', '每日猜地块 · 城市对决', () => open(), '🎯');
+  app.topButtons(t('游戏'), t('每日猜地块 · 城市对决'), () => open(), '🎯');
   app.openGame = open;
   // 地址 #game / #game=duel 直接打开（分享给朋友时可用）
   // 启动时的地址先记下（urlstate 随后会改写地址栏）

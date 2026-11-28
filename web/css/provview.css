@@ -2,7 +2,7 @@
 #pv-panel {
   --pv-ink: #efe4c6; --pv-dim: #b9ab88; --pv-gold: #c9a45c; --pv-gold-b: #ecd08e;
   --pv-p1: rgba(16,25,35,.98); --pv-p2: rgba(28,41,56,.98); --pv-line: rgba(201,164,92,.55);
-  --pv-serif: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --pv-serif: "Noto Serif SC", Georgia, "Palatino Linotype", "Songti SC", "SimSun", serif;
   position: fixed; top: var(--pv-top, 92px); right: 12px; bottom: 12px; width: 370px; z-index: 9;
   display: flex; flex-direction: column; color: var(--pv-ink);
   background: linear-gradient(var(--pv-p2), var(--pv-p1)); border: 1px solid var(--pv-line); border-radius: 6px;
@@ -45,7 +45,7 @@
 /* 分节标题：衬线、字距、金色 + 细线 */
 .pv-sec { margin-top: 14px; }
 .pv-h { display: flex; align-items: center; gap: 8px; margin: 0 0 7px; font-family: var(--pv-serif); font-weight: 600; font-size: 12px; letter-spacing: .18em; color: var(--pv-gold); }
-.pv-h > span { white-space: nowrap; }
+.pv-h > span { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pv-h::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--pv-line), transparent); order: 1; }
 .pv-h small { order: 2; font-family: inherit; letter-spacing: 0; font-weight: 400; font-size: 10.5px; color: var(--pv-dim); }
 

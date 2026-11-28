@@ -61,7 +61,7 @@ body.adv-open #legend { left: 406px; }
 .adv-btn.gold { background: var(--gold); color: #1b1404; border-color: var(--gold); font-weight: 600; }
 .adv-btn.gold:hover { background: var(--gold-2); color: #1b1404; }
 .adv-ev { margin-top: 7px; font-size: 11.5px; color: var(--muted); }
-.adv-ev summary { cursor: pointer; user-select: none; width: max-content; }
+.adv-ev summary { cursor: pointer; user-select: none; width: max-content; max-width: 100%; }
 .adv-ev summary:hover { color: var(--gold-2); }
 .adv-ev > div { margin-top: 4px; line-height: 1.5; }
 .adv-res { color: #e9cf96; }

@@ -12,29 +12,30 @@
 // 格子取所在区县 / 地级市 / 省的值；暂无数据的为深灰。
 // 地址：tl=层级.模式.基期.年份（如 tl=county.rate.2010.2020）。
 import { makeScale, fmt } from './scales.js';
+import { t, pn, isZh } from './i18n.js';
 
 let APP, STORE, T = null;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const isN = (v) => typeof v === 'number' && isFinite(v);
 const SEA = '#16324c', FOREIGN = '#23272b', NA = '#2f343b';
-const LEVELS = [['county', '区县'], ['city', '地级市'], ['province', '省']];
-const MODES = [['value', '数值'], ['delta', '变化量'], ['rate', '变化率']];
+const LEVELS = [['county', t('区县')], ['city', t('地级市')], ['province', t('省')]];
+const MODES = [['value', t('数值')], ['delta', t('变化量')], ['rate', t('变化率')]];
 const wan = (v) => (Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2) + ' 亿' : Math.abs(v) >= 1e4 ? (v / 1e4).toLocaleString('zh-CN', { maximumFractionDigits: Math.abs(v) >= 1e7 ? 0 : 1 }) + ' 万' : Math.round(v).toLocaleString('zh-CN'));
 const yi = (v) => (Math.abs(v) >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿' : v.toLocaleString('zh-CN', { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 1 }) + ' 亿');
 const sign = (v, f) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
 
 export const INDICATORS = [
   {
-    key: 'pop', id: 'time:pop', name: '人口变化', short: '人口变化', col: 'population.pop', years: [2020, 2025], defaultYears: [2020, 2025],
-    yearName: { 2020: '七普', 2025: '2025 年末' },
-    perArea: 1, dUnit: '人/km²', total: (v) => wan(v) + '人', palette: 'magma',
-    desc: '常住人口密度：2020 七普与 2025 年末，可切换 / 播放，看变化量与变化率',
+    key: 'pop', id: 'time:pop', name: t('人口变化'), short: t('人口变化'), col: 'population.pop', years: [2020, 2025], defaultYears: [2020, 2025],
+    yearName: { 2020: t('七普'), 2025: t('2025 年末') },
+    perArea: 1, dUnit: '人/km²', total: (v) => (isZh ? wan(v) + '人' : fmt(v, '人')), palette: 'magma',
+    desc: t('常住人口密度：2020 七普与 2025 年末，可切换 / 播放，看变化量与变化率'),
   },
   {
-    key: 'gdp', id: 'time:gdp', name: 'GDP 变化', short: 'GDP 变化', col: 'economy.gdp', years: [2023, 2024, 2025], defaultYears: [2024, 2025],
-    yearName: {}, perArea: 1e4, dUnit: '万元/km²', total: (v) => yi(v) + '元', palette: 'gold',
-    desc: '地区生产总值（名义）按面积的密度：区县 / 地级市 2024–2025，省 2023–2025；可切换 / 播放，看变化量与变化率',
+    key: 'gdp', id: 'time:gdp', name: t('GDP 变化'), short: t('GDP 变化'), col: 'economy.gdp', years: [2023, 2024, 2025], defaultYears: [2024, 2025],
+    yearName: {}, perArea: 1e4, dUnit: '万元/km²', total: (v) => (isZh ? yi(v) + '元' : fmt(v * 1e8, '元')), palette: 'gold',
+    desc: t('地区生产总值（名义）按面积的密度：区县 / 地级市 2024–2025，省 2023–2025；可切换 / 播放，看变化量与变化率'),
   },
 ];
 const S = { level: 'county', mode: 'value', a: null, b: null, ind: null, playing: 0 };
@@ -59,9 +60,10 @@ function yearsOf(ind, level) {
   return ind.years.filter((y, k) => n[k] > 0 && n[k] >= mx * 0.9);
 }
 const unitOfHex = (level, i) => { const ci = STORE.grid.county[i]; if (ci < 0) return null; const c = STORE.counties[ci]; return level === 'county' ? c.adcode : level === 'city' ? c.city : c.prov; };
-const nameOf = (level, ad) => (level === 'county' ? STORE.countyByAd.get(ad)?.name : level === 'city' ? STORE.cityName(ad) : STORE.provName(ad)) || String(ad);
+const nameOf = (level, ad) => pn((level === 'county' ? STORE.countyByAd.get(ad)?.name : level === 'city' ? STORE.cityName(ad) : STORE.provName(ad)) || String(ad));
 const dens = (ind, level, y, ad) => { const v = valOf(ind, level, y, ad), a = AREA[level].get(ad); return v == null || !a ? null : (v * ind.perArea) / a; };
-const cleanDesc = (d) => STORE.humanize(String(d || '').replace(/（见 [^）]*）/g, '').replace(/\s+/g, ' ')).slice(0, 160);
+// table.json 字段说明：有整句译文时用译文，否则按原样清理（中文）
+const cleanDesc = (d) => (!isZh && d && t(String(d)) !== String(d) ? t(String(d)).slice(0, 240) : STORE.humanize(String(d || '').replace(/（见 [^）]*）/g, '').replace(/\s+/g, ' ')).slice(0, 160));
 
 function clampState(ind) {
   const ys = yearsOf(ind, S.level);
@@ -81,7 +83,7 @@ function compute(ind) {
     const pooled = []; for (const u of units) for (const y of ys) { const d = dens(ind, level, y, u); if (d != null && d > 0) pooled.push(d); }
     sc = makeScale(pooled, { scale: 'log', palette: ind.palette, lowQ: 0.03, highQ: 0.98 });
     for (const u of units) per.set(u, dens(ind, level, S.b, u));
-    unit = ind.dUnit;
+    unit = t(ind.dUnit);
   } else {
     for (const u of units) {
       const da = dens(ind, level, S.a, u), db = dens(ind, level, S.b, u);
@@ -91,16 +93,16 @@ function compute(ind) {
     const m = abs.length ? abs[Math.min(abs.length - 1, Math.floor(abs.length * 0.95))] || 1 : 1;
     pal = ['#2b5fa8', '#5d8fc9', '#9bbde0', '#e9e4da', '#f3c9a8', '#e8a27a', '#d2643f', '#a52a1a'];
     sc = makeScale([-m, m], { scale: 'linear', palette: pal, domain: [-m, m] });
-    unit = S.mode === 'delta' ? ind.dUnit : '%';
+    unit = S.mode === 'delta' ? t(ind.dUnit) : '%';
   }
   const vals = new Array(N).fill(null);
   for (let i = 0; i < N; i++) { const u = unitOfHex(level, i); if (u != null) vals[i] = per.get(u) ?? null; }
   const lvName = LEVELS.find((l) => l[0] === level)[1];
   const yn = (y) => `${y}${ind.yearName[y] ? '（' + ind.yearName[y] + '）' : ''}`;
   const srcRows = ys.map((y) => { const c = colOf(ind, level, y); return c ? `<div><b>${esc(yn(y))}</b>${esc(cleanDesc(c.desc))}</div>` : ''; }).join('');
-  const modeNote = S.mode === 'value' ? `${lvName}${ind.key === 'pop' ? '常住人口' : ' GDP'} ÷ 面积；色阶由全部年份合并计算，切换年份颜色可直接比较`
-    : S.mode === 'delta' ? `${yn(S.b)} 减 ${yn(S.a)} 的密度差（${ind.dUnit}）；蓝 = 减少，红 = 增加`
-      : `${yn(S.b)} ÷ ${yn(S.a)} − 1；蓝 = 下降，红 = 上升`;
+  const modeNote = S.mode === 'value' ? (ind.key === 'pop' ? t('{lv}常住人口 ÷ 面积；色阶由全部年份合并计算，切换年份颜色可直接比较', { lv: lvName }) : t('{lv} GDP ÷ 面积；色阶由全部年份合并计算，切换年份颜色可直接比较', { lv: lvName }))
+    : S.mode === 'delta' ? t('{b} 减 {a} 的密度差（{u}）；蓝 = 减少，红 = 增加', { b: yn(S.b), a: yn(S.a), u: t(ind.dUnit) })
+      : t('{b} ÷ {a} − 1；蓝 = 下降，红 = 上升', { b: yn(S.b), a: yn(S.a) });
   return {
     values: vals,
     color: (i) => {
@@ -108,14 +110,14 @@ function compute(ind) {
       const v = vals[i]; return v == null ? NA : sc.color(v) || NA;
     },
     legend: { type: 'scale', scale: sc, unit },
-    legendExtra: `<div class="lx-meta"><div><b>当前</b>${esc(S.mode === 'value' ? yn(S.b) : yn(S.a) + ' → ' + yn(S.b))} · 按${lvName}</div><div><b>口径</b>${esc(modeNote)}</div>${srcRows}<div><b>说明</b>格子取所在${lvName}的值；暂无数据的为深灰。分县 2025 人口、分县 GDP 多为按上级比例推算的估算值，不是官方分县数</div></div>`,
+    legendExtra: `<div class="lx-meta"><div><b>${t('当前')}</b>${esc(S.mode === 'value' ? yn(S.b) : yn(S.a) + ' → ' + yn(S.b))} · ${esc(t('按{lv}', { lv: lvName }))}</div><div><b>${t('口径')}</b>${esc(modeNote)}</div>${srcRows}<div><b>${t('说明')}</b>${esc(t('格子取所在{lv}的值；暂无数据的为深灰。分县 2025 人口、分县 GDP 多为按上级比例推算的估算值，不是官方分县数', { lv: lvName }))}</div></div>`,
     tooltip: (i) => {
       const u = unitOfHex(level, i); if (u == null) return '';
-      const rows = ys.map((y) => { const v = valOf(ind, level, y, u); return `<div class="tl-tr${y === S.b ? ' on' : y === S.a && S.mode !== 'value' ? ' base' : ''}"><span>${esc(yn(y))}</span><b>${v == null ? '暂无' : esc(ind.total(v))}</b></div>`; }).join('');
+      const rows = ys.map((y) => { const v = valOf(ind, level, y, u); return `<div class="tl-tr${y === S.b ? ' on' : y === S.a && S.mode !== 'value' ? ' base' : ''}"><span>${esc(yn(y))}</span><b>${v == null ? t('暂无') : esc(ind.total(v))}</b></div>`; }).join('');
       const va = valOf(ind, level, S.a, u), vb = valOf(ind, level, S.b, u);
       const ch = va != null && vb != null ? `<div class="tl-ch">${esc(S.a)} → ${esc(S.b)}：<b>${esc(sign(vb - va, ind.total))}</b>${va > 0 ? `（${esc(sign((vb / va - 1) * 100, (x) => x.toFixed(1) + '%'))}）` : ''}</div>` : '';
       const d = vals[i];
-      const cur = d == null ? '暂无' : S.mode === 'rate' ? sign(d, (x) => x.toFixed(1) + '%') : S.mode === 'delta' ? sign(d, (x) => fmt(x)) + ' ' + ind.dUnit : fmt(d) + ' ' + ind.dUnit;
+      const cur = d == null ? t('暂无') : S.mode === 'rate' ? sign(d, (x) => x.toFixed(1) + '%') : S.mode === 'delta' ? (isZh ? sign(d, (x) => fmt(x)) + ' ' + ind.dUnit : sign(d, (x) => fmt(x, ind.dUnit))) : fmt(d, ind.dUnit);
       return `<div>${esc(nameOf(level, u))}：<b>${esc(cur)}</b></div><div class="tl-tt">${rows}</div>${ch}`;
     },
   };
@@ -124,9 +126,9 @@ function compute(ind) {
 // ---------- 视角 ----------
 function makeLens(ind) {
   return {
-    id: ind.id, group: '时间对比', desc: ind.desc,
+    id: ind.id, group: t('时间对比'), desc: ind.desc,
     // 标题年份 = 当前层级滑块上的年份范围（统计表未载入前用默认层级「区县」的年份）
-    get label() { const ys = T ? yearsOf(ind, S.level) : ind.defaultYears; return `${ind.name}（${ys.length ? ys[0] + '–' + ys[ys.length - 1] : '暂无'}）`; }, layers: [], curated: true, timeline: true,
+    get label() { const ys = T ? yearsOf(ind, S.level) : ind.defaultYears; return t('{name}（{years}）', { name: ind.name, years: ys.length ? ys[0] + '–' + ys[ys.length - 1] : t('暂无') }); }, layers: [], curated: true, timeline: true,
     available: () => !!STORE?.has('population'),
     prepare: async () => { if (!T) T = await STORE.loadTable(); },
     compute: () => { S.ind = ind; return compute(ind); },
@@ -139,20 +141,20 @@ function reapply() { const L = APP.state.lens; if (L?.timeline) APP.setLens(L).t
 let BAR = null;
 function buildBar() {
   BAR = document.createElement('div'); BAR.id = 'tl-bar'; BAR.className = 'panel'; BAR.hidden = true;
-  BAR.setAttribute('role', 'group'); BAR.setAttribute('aria-label', '时间对比');
-  BAR.innerHTML = `<button class="tl-play" type="button" aria-label="播放">▶</button>
-    <div class="tl-years"><input type="range" class="tl-range" min="0" max="1" step="1" aria-label="年份"><div class="tl-ticks"></div></div>
-    <div class="tl-seg tl-mode" role="radiogroup" aria-label="视图">${MODES.map(([k, n]) => `<button type="button" data-mode="${k}" role="radio">${n}</button>`).join('')}</div>
-    <label class="tl-base">基期 <select aria-label="对比基期"></select></label>
-    <div class="tl-seg tl-level" role="radiogroup" aria-label="层级">${LEVELS.map(([k, n]) => `<button type="button" data-level="${k}" role="radio">${n}</button>`).join('')}</div>`;
+  BAR.setAttribute('role', 'group'); BAR.setAttribute('aria-label', t('时间对比'));
+  BAR.innerHTML = `<button class="tl-play" type="button" aria-label="${t('播放')}">▶</button>
+    <div class="tl-years"><input type="range" class="tl-range" min="0" max="1" step="1" aria-label="${t('年份')}"><div class="tl-ticks"></div></div>
+    <div class="tl-seg tl-mode" role="radiogroup" aria-label="${t('视图')}">${MODES.map(([k, n]) => `<button type="button" data-mode="${k}" role="radio">${n}</button>`).join('')}</div>
+    <label class="tl-base">${t('基期')} <select aria-label="${t('对比基期')}"></select></label>
+    <div class="tl-seg tl-level" role="radiogroup" aria-label="${t('层级')}">${LEVELS.map(([k, n]) => `<button type="button" data-level="${k}" role="radio">${n}</button>`).join('')}</div>`;
   ($('#stage') || document.body).appendChild(BAR);
   const range = $('.tl-range', BAR);
   range.addEventListener('input', () => { const ind = curInd(); if (!ind) return; const ys = yearsOf(ind, S.level); S.b = ys[+range.value]; if (S.mode !== 'value' && S.a >= S.b) S.a = ys.find((y) => y < S.b) ?? S.a; stop(); reapply(); });
   BAR.addEventListener('click', (e) => {
-    const m = e.target.closest('[data-mode]'), l = e.target.closest('[data-level]'), t = e.target.closest('.tl-ticks button');
+    const m = e.target.closest('[data-mode]'), l = e.target.closest('[data-level]'), tk = e.target.closest('.tl-ticks button');
     if (m) { S.mode = m.dataset.mode; const ind = curInd(); if (ind && S.mode !== 'value') { const ys = yearsOf(ind, S.level); if (S.b === ys[0]) S.b = ys[ys.length - 1]; } reapply(); }
     else if (l) { S.level = l.dataset.level; reapply(); }
-    else if (t) { S.b = +t.dataset.y; stop(); reapply(); }
+    else if (tk) { S.b = +tk.dataset.y; stop(); reapply(); }
   });
   $('.tl-base select', BAR).addEventListener('change', (e) => { S.a = +e.target.value; reapply(); });
   $('.tl-play', BAR).addEventListener('click', () => (S.playing ? stop() : play()));
@@ -168,7 +170,7 @@ function syncBar() {
   for (const b of BAR.querySelectorAll('[data-level]')) { const on = b.dataset.level === S.level; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
   const base = $('.tl-base', BAR); base.hidden = S.mode === 'value';
   $('select', base).innerHTML = ys.filter((y) => y < S.b).map((y) => `<option value="${y}"${y === S.a ? ' selected' : ''}>${y}${ind.yearName[y] ? ' ' + ind.yearName[y] : ''}</option>`).join('');
-  $('.tl-play', BAR).textContent = S.playing ? '⏸' : '▶'; $('.tl-play', BAR).setAttribute('aria-label', S.playing ? '暂停' : '播放');
+  $('.tl-play', BAR).textContent = S.playing ? '⏸' : '▶'; $('.tl-play', BAR).setAttribute('aria-label', S.playing ? t('暂停') : t('播放'));
 }
 // 播放：数值视图从最早一年走到最新；变化视图固定基期，当前年份从基期后一年走到最新
 function play() {
@@ -183,7 +185,7 @@ function play() {
   }, 1400);
   reapply();
 }
-function stop() { if (S.playing) { clearInterval(S.playing); S.playing = 0; } if (BAR) { const p = $('.tl-play', BAR); p.textContent = '▶'; p.setAttribute('aria-label', '播放'); } }
+function stop() { if (S.playing) { clearInterval(S.playing); S.playing = 0; } if (BAR) { const p = $('.tl-play', BAR); p.textContent = '▶'; p.setAttribute('aria-label', t('播放')); } }
 
 export async function install(app) {
   APP = app; STORE = app.store;

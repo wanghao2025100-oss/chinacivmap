@@ -4,6 +4,7 @@
 // 当前视角通过 compute() 结果里的 ov:[key] 声明需要哪些叠加层。
 import { project } from './proj.js';
 import { RES_EMOJI, RES_CLASS, FUEL, MINE_GROUPS } from './civlenses.js';
+import { t, pn, dn, isZh, LANG } from './i18n.js';
 
 const TAU = Math.PI * 2;
 let APP, STORE, MAP;
@@ -20,13 +21,13 @@ const on = (k) => (APP.state.lensRes?.ov || []).includes(k);
 //   }
 // 规则：开关关闭 → 该图层在任何视角下都不画；打开 → 按缩放门槛显示，「交通」等专题视角会放宽门槛并换成图例配色。
 const LAYER_DEFS = [
-  { key: 'roads', label: '道路（高速公路）', icon: '🛣️', default: true },
-  { key: 'rail', label: '铁路 / 高铁', icon: '🚆', default: true },
-  { key: 'portsAirports', label: '港口与机场', icon: '⚓', default: true },
-  { key: 'wonders', label: '奇观', icon: '🏯', default: true },
-  { key: 'tradeRoutes', label: '贸易路线', icon: '🐫', default: false, available: false, note: '暂无城市之间的货运 / 客流起讫（OD）数据，所以不画贸易路线，也不编造流向。' },
-  { key: 'resources', label: '资源', icon: '💎', default: true },
-  { key: 'placeNames', label: '地名（随缩放）', icon: '🏷️', default: true, desc: '放大到地级市、区县尺度时显示地名' },
+  { key: 'roads', label: t('道路（高速公路）'), icon: '🛣️', default: true },
+  { key: 'rail', label: t('铁路 / 高铁'), icon: '🚆', default: true },
+  { key: 'portsAirports', label: t('港口与机场'), icon: '⚓', default: true },
+  { key: 'wonders', label: t('奇观'), icon: '🏯', default: true },
+  { key: 'tradeRoutes', label: t('贸易路线'), icon: '🐫', default: false, available: false, note: t('暂无城市之间的货运 / 客流起讫（OD）数据，所以不画贸易路线，也不编造流向。') },
+  { key: 'resources', label: t('资源'), icon: '💎', default: true },
+  { key: 'placeNames', label: t('地名（随缩放）'), icon: '🏷️', default: true, desc: t('放大到地级市、区县尺度时显示地名') },
 ];
 const LAYER_ON = Object.fromEntries(LAYER_DEFS.map((d) => [d.key, d.default && d.available !== false]));
 const lay = (k) => !!LAYER_ON[k];
@@ -154,7 +155,7 @@ function drawLabels(ctx, map) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   let n = 0;
   for (const L of LABELS) {
-    ctx.font = `${L.weight} ${L.size}px ${L.serif ? '"Noto Serif SC","Songti SC","SimSun",serif' : '"Noto Sans SC","Microsoft YaHei",sans-serif'}`;
+    ctx.font = `${L.weight} ${L.size}px ${L.serif ? '"Noto Serif SC",Georgia,"Palatino Linotype","Songti SC","SimSun",serif' : '"Noto Sans SC","Microsoft YaHei",sans-serif'}`;
     const w = ctx.measureText(L.text).width + (L.plate ? 10 : 0), h = L.size + (L.plate ? 6 : 0);
     // 候选位置：默认（上方）；带标记半径的城市标签再试 右 / 左 / 下
     const cands = [[L.x, L.y]];
@@ -205,6 +206,8 @@ export async function install(app) {
     const prio = capital === 2 ? 0 : capital ? 1 : tier <= 2 ? 2 : tier === 3 ? 3 : tier === 4 ? 4 : 5;
     let name = c.name.replace(/特别行政区$/, ''); if (name.length > 2) name = name.replace(/(市|地区|盟)$/, '');
     if (name.length > 5) name = name.replace(/(蒙古族|藏族|回族|彝族|苗族|侗族|土家族|布依族|哈尼族|傣族|景颇族|傈僳族|白族|壮族|朝鲜族|哈萨克|柯尔克孜|羌族)+.*自治州$/, '');
+    // 显示名：简体用上面的简称；繁体把简称逐字转繁；其他语言用全名的译名
+    if (!isZh) name = LANG === 'zh-Hant' ? dn(name) : pn(c.name);
     return { name, capital, tier, pop, prio };
   };
   const CITIES = projPoints(civ.cities, cityObj).sort((a, b) => a.prio - b.prio || b.pop - a.pop);
@@ -387,7 +390,7 @@ export async function install(app) {
         if (p.v < min || !inView(v, p.x, p.y)) continue;
         const [x, y] = S(p), r = clamp(Math.sqrt(p.v) / 12, 1.4, 11) * clamp(ph / 10, 0.7, 1.8);
         ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = p.c + 'cc'; ctx.fill(); ctx.lineWidth = 0.8; ctx.strokeStyle = '#0b1420'; ctx.stroke();
-        if (ph >= 14 && p.v >= (ph >= 30 ? 300 : 2000)) pushLabel(p.p.name.replace(/(股份有限公司|有限公司|有限责任公司)/g, ''), x, y, 8 - Math.log10(p.v), { size: 10.5, color: '#e9e1cc', dy: r + 7, weight: 400, serif: false });
+        if (ph >= 14 && p.v >= (ph >= 30 ? 300 : 2000)) pushLabel(dn(p.p.name.replace(/(股份有限公司|有限公司|有限责任公司)/g, '')), x, y, 8 - Math.log10(p.v), { size: 10.5, color: '#e9e1cc', dy: r + 7, weight: 400, serif: false });
       }
     }
     if (on('mines')) {
@@ -396,7 +399,7 @@ export async function install(app) {
         const [x, y] = S(p), r = (p.major ? 4 : 2.2) * clamp(ph / 12, 0.7, 1.6);
         ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
         if (p.major) { ctx.fillStyle = '#0b1420'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = p.c; ctx.stroke(); } else { ctx.fillStyle = p.c; ctx.fill(); }
-        if (p.major && ph >= 18) pushLabel(p.p.name, x, y, 7, { size: 10.5, dy: r + 7, weight: 400, serif: false, color: '#e2d29b' });
+        if (p.major && ph >= 18) pushLabel(dn(p.p.name), x, y, 7, { size: 10.5, dy: r + 7, weight: 400, serif: false, color: '#e2d29b' });
       }
     }
     if (on('univ')) {
@@ -406,7 +409,7 @@ export async function install(app) {
         if (p.p.kind === 'big_science' || p.p.kind === 'national_lab') { if (ph >= 6) drawEmoji(ctx, p.p.kind === 'big_science' ? '🔭' : '🧪', x, y, clamp(ph * 0.9, 12, 22), '#5fb3d9'); continue; }
         const r = (p.top ? 3.2 : 1.8) * clamp(ph / 12, 0.7, 1.6);
         ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = p.top ? '#f5d27a' : '#8fc3e8'; ctx.fill(); ctx.lineWidth = 0.8; ctx.strokeStyle = '#0b1420'; ctx.stroke();
-        if (p.k985 && ph >= 16 || p.top && ph >= 26) pushLabel(p.p.name, x, y, p.k985 ? 6 : 7.5, { size: 10.5, dy: r + 7, weight: 400, serif: false, color: '#cfe6f7' });
+        if (p.k985 && ph >= 16 || p.top && ph >= 26) pushLabel(dn(p.p.name), x, y, p.k985 ? 6 : 7.5, { size: 10.5, dy: r + 7, weight: 400, serif: false, color: '#cfe6f7' });
       }
     }
     if (on('heritage')) {
@@ -417,7 +420,7 @@ export async function install(app) {
         if (kd === 'wenbao') { ctx.fillStyle = '#c0705a'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3); continue; }
         const em = kd === 'whs' ? (p.p.props?.category === 'Natural' ? '🏞️' : '🏯') : kd === 'a5' ? '⭐' : kd === 'museum1' ? '🏛️' : '🏮';
         drawEmoji(ctx, em, x, y, clamp(ph * 0.7, 11, 20));
-        if (kd === 'whs' && ph >= 14 || ph >= 30) pushLabel(p.p.name.length > 12 ? p.p.name.slice(0, 11) + '…' : p.p.name, x, y, kd === 'whs' ? 5.5 : 7.5, { size: 10.5, dy: 12, weight: 400, serif: false, color: '#e8d3f5' });
+        if (kd === 'whs' && ph >= 14 || ph >= 30) pushLabel(dn(p.p.name.length > 12 ? p.p.name.slice(0, 11) + '…' : p.p.name), x, y, kd === 'whs' ? 5.5 : 7.5, { size: 10.5, dy: 12, weight: 400, serif: false, color: '#e8d3f5' });
       }
     }
     if (on('faith')) {
@@ -436,7 +439,7 @@ export async function install(app) {
         const [x, y] = S(p);
         if (kd === 'notable_site') { ctx.beginPath(); ctx.arc(x, y, 2.2, 0, TAU); ctx.fillStyle = '#9fe0d8'; ctx.fill(); continue; }
         drawEmoji(ctx, kd === 'holy_mountain' ? '⛰️' : kd === 'key_taoist' ? '☯️' : '☸️', x, y, clamp(ph * 0.7, 11, 20));
-        if (kd === 'holy_mountain' && ph >= 8 || ph >= 22) pushLabel(p.p.name, x, y, kd === 'holy_mountain' ? 5.5 : 7.5, { size: 10.5, dy: 12, weight: 400, serif: false, color: '#c8f0ea' });
+        if (kd === 'holy_mountain' && ph >= 8 || ph >= 22) pushLabel(dn(p.p.name), x, y, kd === 'holy_mountain' ? 5.5 : 7.5, { size: 10.5, dy: 12, weight: 400, serif: false, color: '#c8f0ea' });
       }
     }
     if (STORE.layers.transport) {
@@ -449,7 +452,7 @@ export async function install(app) {
         for (const p of lazy('ports')) {
           if (!lens && r < 9 && p.v < 10000) continue; if (!inView(v, p.x, p.y)) continue;
           const [x, y] = S(p); const s = clamp(8 + Math.sqrt(p.v) / 14, 9, 24) * zs; drawEmoji(ctx, '⚓', x, y, s, '#7fc8e8', '#1d4a66');
-          if (ph >= 10 && p.v > 10000 || ph >= 20) pushLabel(p.p.name, x, y, 6, { size: 10.5, dy: s * 0.7 + 6, weight: 400, serif: false, color: '#cfe6f7' });
+          if (ph >= 10 && p.v > 10000 || ph >= 20) pushLabel(dn(p.p.name), x, y, 6, { size: 10.5, dy: s * 0.7 + 6, weight: 400, serif: false, color: '#cfe6f7' });
         }
         for (const p of lazy('airports')) {
           if (!p.v || (ph < 8 && p.v < 1e7)) continue; if (!inView(v, p.x, p.y)) continue;
@@ -470,7 +473,7 @@ export async function install(app) {
       for (const p of lazy('typhoon')) {
         if (!inView(v, p.x, p.y)) continue; const [x, y] = S(p); const w = p.p.props?.windMs || 20;
         ctx.beginPath(); ctx.arc(x, y, clamp((w - 15) / 4, 2, 9), 0, TAU); ctx.fillStyle = w >= 51 ? '#e0592c' : w >= 33 ? '#f5a443' : '#f2e27a'; ctx.fill(); ctx.lineWidth = 0.8; ctx.strokeStyle = '#0b1420'; ctx.stroke();
-        if (ph >= 18) pushLabel(p.p.name, x, y, 7, { size: 10, dy: 10, weight: 400, serif: false });
+        if (ph >= 18) pushLabel(dn(p.p.name), x, y, 7, { size: 10, dy: 10, weight: 400, serif: false });
       }
     }
   } });
@@ -521,7 +524,7 @@ export async function install(app) {
       const s = clamp(r * 1.6, 12, 28);
       drawEmoji(ctx, w.emoji, x, y, s, w.ring, w.base);
       // 名牌（深色底、衬线、金边）从 Rpx 15 起
-      if (r >= 15) pushLabel(w.p.name.length > 10 ? w.p.name.slice(0, 9) + '…' : w.p.name, x, y, 4 + (w.p.rank || 5) * 0.1, { size: 11, dy: s * 0.62 + 9, weight: 600, color: '#efe4c6', plate: true });
+      if (r >= 15) pushLabel(dn(w.p.name.length > 10 ? w.p.name.slice(0, 9) + '…' : w.p.name), x, y, 4 + (w.p.rank || 5) * 0.1, { size: 11, dy: s * 0.62 + 9, weight: 600, color: '#efe4c6', plate: true });
     }
   } });
 

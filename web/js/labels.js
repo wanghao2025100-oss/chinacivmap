@@ -5,9 +5,10 @@
 //   地名与它们以及彼此都不重叠；放不下的就不画。
 // - 文字栅格化成小精灵缓存（按文字、字号、设备像素比），每帧只做 drawImage，不反复 fillText。
 // - 「图层」里的「地名（随缩放）」开关控制（默认打开，URL layers= 一并记录）。
+import { pn, LANG } from './i18n.js';
 let APP, STORE, MAP, project;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const SERIF = '"Noto Serif SC","Songti SC","SimSun",serif';
+const SERIF = '"Noto Serif SC",Georgia,"Palatino Linotype","Songti SC","SimSun",serif';
 const SANS = '"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif';
 
 // 地级市显示名（与城市旗标同一规则）
@@ -16,6 +17,17 @@ export function shortCity(n) {
   if (s.length > 2) s = s.replace(/(市|地区|盟)$/, '');
   if (s.length > 4) s = s.replace(/(蒙古族|藏族|回族|彝族|苗族|侗族|土家族|布依族|哈尼族|傣族|景颇族|傈僳族|白族|壮族|朝鲜族|哈萨克|柯尔克孜|羌族)+.*自治州$/, '');
   return s;
+}
+// 当前语言的地级市显示名：中文 / 繁体 / 汉字译名仍按上面的规则去掉「市」等后缀；拉丁、西里尔、韩文译名原样
+export function cityLabel(n) {
+  if (LANG === 'zh-Hant') return pn(shortCity(n)); // 繁体：先按简体规则缩短再转换
+  const p = pn(n);
+  return p === n || /\p{Script=Han}/u.test(p) ? shortCity(p) : p;
+}
+// 文字宽度估算（px）：汉字 / 假名 / 韩文约 1 个字号，拉丁 / 西里尔等约 0.6 个字号
+export function textEm(s) {
+  let w = 0; for (const ch of String(s)) w += /[⺀-鿿가-힯豈-﫿＀-￯]/.test(ch) ? 1 : 0.6;
+  return w;
 }
 
 // 缩放门槛（Rpx = 六边形外接半径，CSS 像素；全国视图约 3）
@@ -60,7 +72,7 @@ function build() {
   for (const c of STORE.layers.civ?.cities || []) {
     if (c.kind === 'province' || c.lon == null) continue;
     const [x, y] = project(c.lon, c.lat);
-    out.push({ kind: 'city', ad: c.adcode, text: shortCity(c.name), full: c.name, x, y, pri: 1e12 + (c.pop?.value || 0), hex: c.hex ?? -1 });
+    out.push({ kind: 'city', ad: c.adcode, text: cityLabel(c.name), full: c.name, x, y, pri: 1e12 + (c.pop?.value || 0), hex: c.hex ?? -1 });
   }
   // 区县：位置 = 县表经纬度；优先级按面积（大县先放，标签铺得更均匀）
   const cityAds = new Set(out.map((o) => o.ad));
@@ -68,7 +80,7 @@ function build() {
     if (c.lon == null || cityAds.has(c.adcode)) continue; // 省直辖县已作为「市」画过
     const [x, y] = project(c.lon, c.lat);
     const hexes = STORE.hexesOfCounty.get(c.adcode);
-    out.push({ kind: 'county', ad: c.adcode, text: c.name, x, y, pri: c.areaKm2 || 0, hex: hexes?.[0] ?? -1 });
+    out.push({ kind: 'county', ad: c.adcode, text: pn(c.name), x, y, pri: c.areaKm2 || 0, hex: hexes?.[0] ?? -1 });
   }
   out.sort((a, b) => b.pri - a.pri);
   ITEMS = out;
@@ -116,9 +128,9 @@ function draw(ctx, map) {
     const sx = (it.x - ox) * k, sy = (it.y - oy) * k;
     if (sx < -pad || sy < -pad || sx > W + pad || sy > H + pad) continue;
     const isCity = it.kind === 'city';
-    // 先按字数估算文字框做碰撞（汉字约 1 个字号宽），放得下才栅格化精灵
+    // 先按字数估算文字框做碰撞（汉字约 1 个字号宽，拉丁等约 0.6），放得下才栅格化精灵
     const size = isCity ? citySize : countySize, halo = isCity ? 3.2 : 2.6;
-    const ew = it.text.length * size + halo * 2 + 2, eh = Math.ceil(size * 1.3 + halo * 2);
+    const ew = (it.em ??= textEm(it.text)) * size + halo * 2 + 2, eh = Math.ceil(size * 1.3 + halo * 2);
     // 地级市：驻地小菱形 + 名字在上方；区县：名字居中在驻地
     const ty = isCity ? sy - eh / 2 - 2 : sy;
     const b = [sx - ew / 2 + 2, ty - eh / 2 + 3, sx + ew / 2 - 2, ty + eh / 2 - 3];

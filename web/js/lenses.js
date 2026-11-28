@@ -1,5 +1,6 @@
 // 视角定义。compute(store) 返回 {color(i), legend, tooltip(i), overlays?}
 import { makeScale, fmt, CAT_COLORS } from './scales.js';
+import { t } from './i18n.js';
 
 const SEA = '#16324c', FOREIGN = '#23272b';
 function baseFill(store, i) {
@@ -11,6 +12,8 @@ function baseFill(store, i) {
 
 // 数值视角工厂
 export function numericLens({ id, group, label, layer, field, palette = 'gold', scale = 'auto', unit, desc, domain, transform, isDefault }) {
+  // 自动视角的名称、分组、说明来自 data/manifest.json（字段 label / 图层 title / 字段 desc），在这里统一翻译
+  label = t(label); group = t(group); desc = desc == null ? desc : t(desc);
   return {
     id, group, label, desc, layers: [layer], default: isDefault,
     available: function () { return this._store ? !!this._store.fieldMeta(layer, field) : true; },
@@ -23,14 +26,14 @@ export function numericLens({ id, group, label, layer, field, palette = 'gold', 
         values: vals, // 图例直方图 / 区间筛选用
         color: (i) => baseFill(store, i) || (vals[i] == null && [710000, 810000, 820000].includes(store.counties[store.grid.county[i]]?.prov) ? '#aab4bf' : sc.color(vals[i]) || '#2a2f36'),
         legend: { type: 'scale', scale: sc, unit: unit ?? fm?.unit },
-        tooltip: (i) => (store.grid.county[i] >= 0 ? `${label}：<b>${fmt(vals[i], unit ?? fm?.unit)}</b>` : ''),
+        tooltip: (i) => (store.grid.county[i] >= 0 ? t('{label}：{v}', { label, v: `<b>${fmt(vals[i], unit ?? fm?.unit)}</b>` }) : ''),
       };
     },
   };
 }
 
 const PROV_LENS = {
-  id: 'admin', group: '基础', label: '行政区', desc: '省级行政区（相邻省份不同颜色）', layers: [], default: true,
+  id: 'admin', group: t('基础'), label: t('行政区'), desc: t('省级行政区（相邻省份不同颜色）'), layers: [], default: true,
   available: () => true,
   compute(store) {
     const g = store.grid;

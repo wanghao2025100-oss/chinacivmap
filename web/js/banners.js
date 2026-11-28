@@ -1,4 +1,6 @@
 import { noFaith } from './prefs.js';
+import { t, pn, LANG, CJK, bigNum } from './i18n.js';
+import { cityLabel, textEm } from './labels.js';
 // 城市旗标（屏幕空间，每帧从缓存精灵贴图）+ 省名（画进离屏缓存，沿省域长轴旋转、字距拉开）。
 //
 // 旗标：左侧人口胶囊（底色 = 城市主导城区颜色），中间市名（衬线粗体），右侧主导城区图标圆章。
@@ -19,20 +21,20 @@ import { noFaith } from './prefs.js';
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const SERIF = '"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif';
+const SERIF = '"Noto Serif SC",Georgia,"Palatino Linotype","Source Han Serif SC","Songti SC","STSong","SimSun",serif';
 const SANS = 'system-ui,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
 const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 
 // 城区颜色 / 图标（与城市视图一致）
 export const DISTRICT = {
-  government: ['🏛️', '#b8503a', '政府广场'], campus: ['🎓', '#3d7fd6', '学院'], industrial: ['🏭', '#d9822b', '工业区'],
-  commercial: ['💰', '#c9a03a', '商业中心'], harbor: ['⚓', '#2ba6b8', '港口'], theater: ['🎭', '#9a5fd0', '剧院广场'],
-  holySite: ['🛕', '#a993d8', '圣地'], aerodrome: ['✈️', '#7d8ea3', '航空港'], dam: ['💧', '#3f8fd0', '水坝'],
-  entertainment: ['🎡', '#5fae45', '娱乐区'], neighborhood: ['🏘️', '#a8754c', '社区'],
+  government: ['🏛️', '#b8503a', t('政府广场')], campus: ['🎓', '#3d7fd6', t('学院')], industrial: ['🏭', '#d9822b', t('工业区')],
+  commercial: ['💰', '#c9a03a', t('商业中心')], harbor: ['⚓', '#2ba6b8', t('港口')], theater: ['🎭', '#9a5fd0', t('剧院广场')],
+  holySite: ['🛕', '#a993d8', t('圣地')], aerodrome: ['✈️', '#7d8ea3', t('航空港')], dam: ['💧', '#3f8fd0', t('水坝')],
+  entertainment: ['🎡', '#5fae45', t('娱乐区')], neighborhood: ['🏘️', '#a8754c', t('社区')],
 };
-const NO_DISTRICT = ['🏙️', '#6f7b8a', '城市'];
+const NO_DISTRICT = ['🏙️', '#6f7b8a', t('城市')];
 // 城市类型小旗：没有简短名片时按主导城区类型（规则见 civ.districtRules）
-const TAB = { campus: '学府城市', industrial: '工业城市', harbor: '港口城市', theater: '文化名城', holySite: '宗教圣地', dam: '水电城市', commercial: '商贸城市', entertainment: '旅游城市', aerodrome: '航空枢纽', neighborhood: '人口大城', government: '行政中心' };
+const TAB = { campus: t('学府城市'), industrial: t('工业城市'), harbor: t('港口城市'), theater: t('文化名城'), holySite: t('宗教圣地'), dam: t('水电城市'), commercial: t('商贸城市'), entertainment: t('旅游城市'), aerodrome: t('航空枢纽'), neighborhood: t('人口大城'), government: t('行政中心') };
 const YIELDS = [['food', '🌾', '#9bd36a'], ['production', '⚙️', '#e0894a'], ['gold', '🪙', '#f0c75a'], ['science', '🧪', '#6fc0ea'], ['culture', '🎭', '#c08ce0'], ['faith', '🙏', '#e8dcb4']];
 // 「政府广场 / 社区」几乎每个大城市都有，不代表特色：主导城区优先取其它类型
 export function dominantDistrict(c) {
@@ -40,25 +42,29 @@ export function dominantDistrict(c) {
   return ds.find((d) => d.type !== 'government' && d.type !== 'neighborhood' && DISTRICT[d.type]) || ds.find((d) => DISTRICT[d.type]) || null;
 }
 
-function shortCity(n) {
-  let s = n.replace(/特别行政区$/, '');
-  if (s.length > 2) s = s.replace(/(市|地区|盟)$/, '');
-  if (s.length > 4) s = s.replace(/(蒙古族|藏族|回族|彝族|苗族|侗族|土家族|布依族|哈尼族|傣族|景颇族|傈僳族|白族|壮族|朝鲜族|哈萨克|柯尔克孜|羌族)+.*自治州$/, '');
-  return s;
-}
+// 地级市显示名：labels.js 的 cityLabel（当前语言；中文规则与原 shortCity 相同）
 function shortProv(n) {
   return n.replace(/特别行政区$/, '').replace(/(维吾尔|壮族|回族)?自治区$/, '').replace(/[省市]$/, '');
 }
+// 当前语言的省名：中文 / 繁体 / 汉字译名按上面的规则缩短；其它文字的译名原样
+function provLabel(n) {
+  if (LANG === 'zh-Hant') return pn(shortProv(n));
+  const p = pn(n);
+  return p === n || /\p{Script=Han}/u.test(p) ? shortProv(p) : p;
+}
+// 汉字圈的大数单位（简体与原来完全一致）；其它语言用 bigNum 的 K / M / B
+const WAN = t('万'), YI = t('亿');
 function fmtPop(v) {
   if (!v) return '—';
-  if (v >= 1e8) return (v / 1e8).toFixed(2) + '亿';
-  if (v >= 1e6) return Math.round(v / 1e4) + '万';
-  if (v >= 1e4) return (v / 1e4).toFixed(1).replace(/\.0$/, '') + '万';
+  if (!CJK) return bigNum(v).s;
+  if (v >= 1e8) return (v / 1e8).toFixed(2) + YI;
+  if (v >= 1e6) return Math.round(v / 1e4) + WAN;
+  if (v >= 1e4) return (v / 1e4).toFixed(1).replace(/\.0$/, '') + WAN;
   return String(Math.round(v));
 }
 function fmtPts(v) {
   if (v == null) return '—';
-  if (v >= 1e4) return (v / 1e4).toFixed(1).replace(/\.0$/, '') + '万';
+  if (v >= 1e4) return CJK ? (v / 1e4).toFixed(1).replace(/\.0$/, '') + WAN : bigNum(v).s;
   if (v >= 100) return String(Math.round(v));
   if (v >= 10) return v.toFixed(0);
   return v.toFixed(1);
@@ -289,7 +295,10 @@ function buildProvLabels() {
   const out = [];
   for (const [ad, list] of STORE.hexesOfProv) {
     const pinfo = g.provinces[ad]; if (!pinfo || list.length < 1) continue;
-    const text = shortProv(pinfo.name);
+    const text = provLabel(pinfo.name);
+    // 汉字 / 假名 / 韩文：逐字排、字距拉开、可竖排；拉丁 / 西里尔等：整串横排（可沿轴旋转），宽度按字数估算
+    const cjk = /^[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}ー・]+$/u.test(text);
+    const em = cjk ? 0 : textEm(text);
     // 距省界的格数（多源 BFS）
     const dist = new Map(); let q = [];
     for (const i of list) { let edge = false; for (let d = 0; d < 6; d++) { const j = nb[i * 6 + d]; if (j < 0 || provOf[j] !== ad) { edge = true; break; } } if (edge) { dist.set(i, 0); q.push(i); } }
@@ -305,13 +314,13 @@ function buildProvLabels() {
     if (elong >= 1.3) {
       const deg = (phi * 180) / Math.PI;
       if (Math.abs(deg) <= 50) rot = clamp(deg, -35, 35) * Math.PI / 180;
-      else { vertical = text.length > 1; const d2 = deg > 0 ? deg - 90 : deg + 90; rot = clamp(d2, -25, 25) * Math.PI / 180; if (!vertical) rot = 0; }
+      else { vertical = cjk && text.length > 1; const d2 = deg > 0 ? deg - 90 : deg + 90; rot = clamp(d2, -25, 25) * Math.PI / 180; if (!vertical) rot = 0; }
     }
     // 候选锚点：离省界最远的几格
     const cands = [...dist.entries()].sort((a, b) => b[1] - a[1] || 0).slice(0, 6).map(([i]) => i);
     const n = text.length, sp = 0.5;
     const fits = (cx, cy, size) => {
-      const len = n * size + (n - 1) * size * sp, thick = size;
+      const len = cjk ? n * size + (n - 1) * size * sp : em * size, thick = size;
       const ux = vertical ? -Math.sin(rot) : Math.cos(rot), uy = vertical ? Math.cos(rot) : Math.sin(rot); // 文字走向
       const vx = -uy, vy = ux;
       const steps = Math.max(3, Math.ceil(len / (s * 0.9))); let miss = 0, tot = 0;
@@ -325,13 +334,13 @@ function buildProvLabels() {
     const span = Math.sqrt(l1) * 4;
     for (const i of cands) {
       // 二分找最大可放下的字号（原为每次 ×0.9 递减）
-      let hi = span / Math.max(1, n * (1 + sp)), lo = s * 0.5, size = 0;
+      let hi = span / Math.max(1, cjk ? n * (1 + sp) : em), lo = s * 0.5, size = 0;
       if (hi > lo && fits(MAP.cx[i], MAP.cy[i], hi)) size = hi;
       else if (hi > lo && fits(MAP.cx[i], MAP.cy[i], lo)) { for (let it = 0; it < 9; it++) { const m = (lo + hi) / 2; if (fits(MAP.cx[i], MAP.cy[i], m)) lo = m; else hi = m; } size = lo; }
       if (best && size <= best.size) continue;
       if (!best || size > best.size) best = { i, size };
     }
-    out.push({ ad, text, hi: best.i, x: MAP.cx[best.i], y: MAP.cy[best.i], size: best.size, rot, vertical, n: list.length, isMuni: [110000, 120000, 310000, 500000, 810000, 820000].includes(ad) });
+    out.push({ ad, text, cjk, em, hi: best.i, x: MAP.cx[best.i], y: MAP.cy[best.i], size: best.size, rot, vertical, n: list.length, isMuni: [110000, 120000, 310000, 500000, 810000, 820000].includes(ad) });
   }
   out.sort((a, b) => b.size - a.size || b.n - a.n);
   return out;
@@ -359,7 +368,10 @@ function provSprite(P, px, small, n, len, sp, ux, uy, hw, hh, dpr) {
   g.font = `${small ? 700 : 600} ${px.toFixed(1)}px ${SERIF}`;
   g.lineWidth = small ? 1.6 : Math.max(1, Math.min(2.2, px * 0.025)); // 原作：细暗描边
   g.strokeStyle = 'rgba(25,18,10,0.45)'; g.fillStyle = `rgba(255,246,222,${small ? 0.9 : 0.72})`;
-  for (let j = 0; j < n; j++) {
+  if (!P.cjk) { // 非汉字译名：整串一次画出
+    g.save(); g.translate(w / 2, h / 2); g.rotate(P.rot);
+    g.strokeText(P.text, 0, 0); g.fillText(P.text, 0, 0); g.restore();
+  } else for (let j = 0; j < n; j++) {
     const t = -len / 2 + px / 2 + j * (px + sp);
     g.save(); g.translate(w / 2 + ux * t, h / 2 + uy * t); g.rotate(P.rot);
     g.strokeText(P.text[j], 0, 0); g.fillText(P.text[j], 0, 0); g.restore();
@@ -385,7 +397,7 @@ function drawProvLabels(ctx, map) {
     const hl = map.highlight; // 省视图 / 城市视图 / 图例筛选压暗时，范围外的省名一起淡下去
     const a = fade * (small ? 0.85 : smooth(8, 13, px)) * (hl && hl.size && !hl.has(P.hi) ? 0.3 : 1);
     if (a <= 0.02) continue;
-    const sp = px * 0.5, n = P.text.length, len = n * px + (n - 1) * sp;
+    const sp = px * 0.5, n = P.text.length, len = P.cjk ? n * px + (n - 1) * sp : P.em * px;
     const sx = (P.x - ox) * k, sy = (P.y - oy) * k;
     const ux = P.vertical ? -Math.sin(P.rot) : Math.cos(P.rot), uy = P.vertical ? Math.cos(P.rot) : Math.sin(P.rot);
     const hw = Math.abs(ux) * len / 2 + Math.abs(uy) * px / 2, hh = Math.abs(uy) * len / 2 + Math.abs(ux) * px / 2;
@@ -428,11 +440,11 @@ function cityTip(C, e) {
   const tt = document.getElementById('tooltip'); if (!tt) return;
   if (!e || e.pointerType === 'touch') { tt.classList.add('hidden'); return; }
   const p = C.c.pop || {}, d = C.dd;
-  tt.innerHTML = `<div class="t">${esc(C.c.name)}${C.capital ? ' <small>首都</small>' : ''}</div><div class="m">${esc(C.c.provName || '')}${C.c.tierName ? ' · ' + esc(C.c.tierName) : ''}</div>`
-    + `<div class="bn-tip">全市常住人口 ${esc(fmtPop(p.value))}${p.year ? `（${p.year} 年末）` : ''}${p.est ? ' <span class="bn-low" title="' + esc(p.src || '') + '">估算</span>' : ''}${p.scope ? '<br><small>' + esc(p.scope) + '</small>' : ''}</div>`
-    + (d ? `<div class="bn-tip">主导城区：${esc(DISTRICT[d.type]?.[0] || '')} ${esc(d.label)} · ${d.level} 级</div>` : '<div class="bn-tip muted">暂无城区数据</div>')
-    + (C.c.specialty?.title ? `<div class="bn-tip">名片：「${esc(C.c.specialty.title)}」${C.c.specialty.derived ? '<small class="muted">（规则推导）</small>' : ''}</div>` : '')
-    + '<div class="bn-tip muted">点击打开城市视图</div>';
+  tt.innerHTML = `<div class="t">${esc(pn(C.c.name))}${C.capital ? ` <small>${t('首都')}</small>` : ''}</div><div class="m">${esc(pn(C.c.provName || ''))}${C.c.tierName ? ' · ' + esc(t(C.c.tierName)) : ''}</div>`
+    + `<div class="bn-tip">${esc(p.year ? t('全市常住人口 {v}（{y} 年末）', { v: fmtPop(p.value), y: p.year }) : t('全市常住人口 {v}', { v: fmtPop(p.value) }))}${p.est ? ` <span class="bn-low" title="${esc(p.src || '')}">${t('估算')}</span>` : ''}${p.scope ? '<br><small>' + esc(t(p.scope)) + '</small>' : ''}</div>`
+    + (d ? `<div class="bn-tip">${esc(t('主导城区：{icon} {label} · {level} 级', { icon: DISTRICT[d.type]?.[0] || '', label: t(d.label), level: d.level }))}</div>` : `<div class="bn-tip muted">${t('暂无城区数据')}</div>`)
+    + (C.c.specialty?.title ? `<div class="bn-tip">${esc(t('名片：「{title}」', { title: t(C.c.specialty.title) }))}${C.c.specialty.derived ? `<small class="muted">${t('（规则推导）')}</small>` : ''}</div>` : '')
+    + `<div class="bn-tip muted">${t('点击打开城市视图')}</div>`;
   tt.classList.remove('hidden');
   const r = document.getElementById('stage')?.getBoundingClientRect() || { left: 0, top: 0, width: innerWidth, height: innerHeight };
   const tw = tt.offsetWidth || 240, th = tt.offsetHeight || 100;
@@ -457,9 +469,9 @@ export async function install(app) {
     const d = dd ? DISTRICT[dd.type] : NO_DISTRICT;
     const sp = c.specialty?.title;
     // 地图上的小旗只用有出处的名片（维基别称 / 国家先进制造业集群）；规则推导的名片只在悬停提示与城市视图里出现
-    const tab = sp && !c.specialty.derived && sp !== '综合型城市' && sp.length <= 8 ? sp : dd ? TAB[dd.type] || '' : '';
+    const tab = sp && !c.specialty.derived && sp !== '综合型城市' && sp.length <= 8 ? t(sp) : dd ? TAB[dd.type] || '' : '';
     let pc = null; try { pc = app.provColor?.(c.prov) || app.tiles?.provColor?.(c.prov) || null; } catch { /* 无省色 */ }
-    CITIES.push({ ad: c.adcode, c, x, y, pop: c.pop?.value || 0, name: shortCity(c.name), d, dd, pc, capital: c.adcode === 110000, tab });
+    CITIES.push({ ad: c.adcode, c, x, y, pop: c.pop?.value || 0, name: cityLabel(c.name), d, dd, pc, capital: c.adcode === 110000, tab });
   }
   // 避让优先级：直辖市、港澳台 > 省会 / 首府 > 其余按人口（首页优先保留天津、西安、南京等，而不是人口更多的普通地级市）
   CITIES.sort((a, b) => PRI(b) - PRI(a) || b.pop - a.pop);
@@ -489,7 +501,7 @@ export async function install(app) {
     origHover && origHover(i, e);
   };
 
-  // 字体到位后重画（Google Fonts 按字形分片下载）
+  // 字体到位后重画（Google Fonts 按字形分片下载）；sample 里是当前语言的显示名
   if (document.fonts?.load) {
     const sample = CITIES.map((C) => C.name).join('') + PROVS.map((P) => P.text).join('') + '★';
     Promise.all([document.fonts.load(`700 13px "Noto Serif SC"`, sample), document.fonts.load(`600 40px "Noto Serif SC"`, sample)])

@@ -206,3 +206,4 @@
 @media (max-width: 720px) { #help-splash { top: 52px; } #help-splash .hs-how { display: none; } }
 .help-disclaimer { margin: 0 0 12px; padding: 8px 12px; border: 1px solid rgba(201, 164, 92, 0.45); border-radius: 6px; background: rgba(201, 164, 92, 0.08); font-size: 13px; color: #e8dcb8; }
 .dev-fold { margin-top: 18px; padding: 6px 10px; border: 1px dashed rgba(201,164,92,0.35); border-radius: 6px; font-size: 12px; color: var(--ink-dim, #b9ab88); } .dev-fold summary { cursor: pointer; } .dev-fold .mono { font-size: 11px; word-break: break-all; }
+.help-disclaimer .disc-zh { font-size: 0.9em; }

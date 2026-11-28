@@ -3,6 +3,7 @@
 //  2) 附图：右下角「南海诸岛」附图（周边陆地、中国陆地、断续线、岛礁、群岛名），全国尺度时显示，放大到省市尺度后自动收起。
 //     点击附图打开三沙市。
 // 数据：data/layers/southsea.json（pipeline/88-southsea.mjs）。
+import { t } from './i18n.js';
 const DASH = '#d2352b', DASH_EDGE = 'rgba(20,8,6,0.75)';
 const ISLAND = '#f0dc9a';
 const INSET_SEA = '#173b5c', INSET_LAND = '#5d6468', INSET_CHINA = '#c9b886', INSET_EDGE = 'rgba(0,0,0,0.35)';
@@ -68,17 +69,18 @@ function drawMain(ctx, map) {
   }
   // 群岛名称：放大到区域尺度后显示
   if (map.Rpx() >= 2.2) {
-    ctx.font = `600 ${Math.round(Math.max(12, Math.min(16, map.Rpx() * 1.6)))}px "Noto Serif SC", serif`;
+    ctx.font = `600 ${Math.round(Math.max(12, Math.min(16, map.Rpx() * 1.6)))}px "Noto Serif SC", Georgia, "Palatino Linotype", serif`;
     ctx.textBaseline = 'middle';
     const fsz = Math.round(Math.max(12, Math.min(16, map.Rpx() * 1.6)));
     for (const lb of L.labels) {
       const x = lb.x * U, y = lb.y * U; if (!inView2(x, y)) continue;
-      const a = MAIN_ANCHOR[lb.name] || ['center', 0, 6 + fsz / 2];
+      // 全国视图（黄尾屿未显示时）钓鱼岛标在岛的上方：标在左侧会压到台湾省的城市横幅（译名更长时更明显）
+      const a = lb.name === '钓鱼岛' && map.Rpx() < 5 ? ['right', 3, -(8 + fsz)] : MAIN_ANCHOR[lb.name] || ['center', 0, 6 + fsz / 2];
       if (a[3] && map.Rpx() < a[3]) continue; // 小岛名只在放大后显示（钓鱼岛与黄尾屿相距仅约 25 km）
       ctx.textAlign = a[0];
       const sx = X(x) + a[1], sy = Y(y) + a[2];
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,16,26,0.85)'; ctx.strokeText(lb.name, sx, sy);
-      ctx.fillStyle = '#f3e7c4'; ctx.fillText(lb.name, sx, sy);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,16,26,0.85)'; const nm = t(lb.name); ctx.strokeText(nm, sx, sy);
+      ctx.fillStyle = '#f3e7c4'; ctx.fillText(nm, sx, sy);
     }
   }
   ctx.restore();
@@ -121,15 +123,15 @@ export function renderInset(c, cssW, { lineScale = 1 } = {}) {
   for (const r of L.islands) { const [cx, cy] = centroid(r); const [px, py] = tf(cx * U, cy * U); c.beginPath(); c.arc(px, py, 0.9 * lineScale, 0, Math.PI * 2); c.fill(); }
   // 群岛名称（字号随附图宽度；各自错开锚点，避免西沙 / 中沙 / 黄岩岛互相压住）
   const fs = Math.max(8, Math.round(cssW / 21));
-  c.font = `600 ${fs}px "Noto Serif SC", serif`; c.textBaseline = 'middle';
+  c.font = `600 ${fs}px "Noto Serif SC", Georgia, "Palatino Linotype", serif`; c.textBaseline = 'middle';
   for (const lb of L.labels) {
     if (INSET_SKIP.has(lb.name)) continue;
     const [px, py] = tf(lb.x * U, lb.y * U);
     const a = INSET_ANCHOR[lb.name] || ['center', 0, 1.2];
     if (a[3]) { c.fillStyle = ISLAND; c.beginPath(); c.arc(px, py, 1.4, 0, Math.PI * 2); c.fill(); } // 单点（黄岩岛、曾母暗沙）
     c.textAlign = a[0]; const tx = px + a[1] * fs, ty = py + a[2] * fs;
-    c.lineWidth = 2.5; c.strokeStyle = 'rgba(8,16,26,0.9)'; c.strokeText(lb.name, tx, ty);
-    c.fillStyle = '#f3e7c4'; c.fillText(lb.name, tx, ty);
+    c.lineWidth = 2.5; c.strokeStyle = 'rgba(8,16,26,0.9)'; const nm = t(lb.name); c.strokeText(nm, tx, ty);
+    c.fillStyle = '#f3e7c4'; c.fillText(nm, tx, ty);
   }
   c.restore();
   return cssH;
@@ -151,9 +153,9 @@ export async function install(app) {
   // 附图容器：放在右下角视角区（图例之上）
   box = document.createElement('div'); box.id = 'southsea-inset'; box.className = 'panel'; box.hidden = true;
   box.setAttribute('role', 'button'); box.tabIndex = 0;
-  box.title = '南海诸岛（版式参照自然资源部标准地图）——点击打开三沙市';
-  box.setAttribute('aria-label', '南海诸岛附图，点击打开三沙市');
-  box.innerHTML = '<canvas></canvas><div class="ssi-title">南海诸岛</div>';
+  box.title = t('南海诸岛（版式参照自然资源部标准地图）——点击打开三沙市');
+  box.setAttribute('aria-label', t('南海诸岛附图，点击打开三沙市'));
+  box.innerHTML = `<canvas></canvas><div class="ssi-title">${t('南海诸岛')}</div>`;
   cv = box.querySelector('canvas');
   const area = document.getElementById('lens-area'), legend = document.getElementById('legend');
   if (area && legend) area.insertBefore(box, legend); else document.getElementById('stage').appendChild(box);
@@ -168,7 +170,7 @@ export async function install(app) {
   { const { project } = await import('./proj.js'); SOUTH_Y = project(113, 18.3)[1]; }
   map.staticOverlays.push({ draw: drawMain });
   const draw0 = map.draw.bind(map); map.draw = function () { draw0(); updateVisibility(); };
-  let t = 0; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { paintInset(); updateVisibility(); }, 150); });
+  let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { paintInset(); updateVisibility(); }, 150); });
   updateVisibility();
   // 等字体就绪再画（群岛名用 Noto Serif SC）
   (document.fonts?.ready || Promise.resolve()).then(() => paintInset());

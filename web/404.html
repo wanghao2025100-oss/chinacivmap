@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>找不到页面 · 中华文明地图</title>
+<!-- 404 可能出现在任意路径下：相对地址（i18n.js 读取的 data/i18n/*.json）一律从站点根目录解析 -->
+<base href="/">
+<title data-i18n="找不到页面 · 中华文明地图">找不到页面 · 中华文明地图</title>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: radial-gradient(ellipse at center, #1d3550 0%, #0d1a28 70%); color: #efe4c6; font-family: "Noto Serif SC", "Songti SC", "SimSun", serif; }
@@ -15,15 +17,20 @@
   a { display: inline-block; margin-top: 16px; padding: 8px 18px; border: 1px solid #c9a45c; border-radius: 6px; color: #ecd08e; text-decoration: none; }
   a:hover { background: rgba(201, 164, 92, 0.15); }
   small { display: block; margin-top: 24px; color: #8f8468; font-size: 11px; }
+  /* 非简体中文：声明译文下方保留中文原文 */
+  small .disc-zh { display: none; margin-top: 2px; font-size: 0.9em; opacity: 0.8; }
+  html:not([lang="zh-CN"]) small .disc-zh { display: block; }
 </style>
 </head>
 <body>
 <main>
   <div class="hex" aria-hidden="true">⬡</div>
-  <h1>找不到这个页面（404）</h1>
-  <p>地图的各个视图都在首页里，用地址栏的 # 参数定位。</p>
-  <a href="/">回到中华文明地图</a>
-  <small>本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准</small>
+  <h1 data-i18n="找不到这个页面（404）">找不到这个页面（404）</h1>
+  <p data-i18n="地图的各个视图都在首页里，用地址栏的 # 参数定位。">地图的各个视图都在首页里，用地址栏的 # 参数定位。</p>
+  <a href="/" data-i18n="回到中华文明地图">回到中华文明地图</a>
+  <small><span data-i18n="本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准">本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准</span><span class="disc-zh" lang="zh-CN">本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准</span></small>
 </main>
+<!-- 界面语言（与首页同一设置）：载入译文后替换 data-i18n 文字 -->
+<script type="module" src="js/i18n.js"></script>
 </body>
 </html>

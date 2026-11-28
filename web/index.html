@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="把中国真实公开数据统一到 25 km 六边形网格上，用《文明》的语言来看。">
 <meta name="theme-color" content="#131e2a">
-<title>中华文明地图</title>
+<title data-i18n="中华文明地图">中华文明地图</title>
 <link rel="canonical" href="https://chinacivmap.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="中华文明地图">
@@ -35,23 +35,23 @@
 <div id="app">
   <header id="topbar">
     <div class="tb-scroll">
-      <div class="brand" title="中华文明地图 · 真实数据 · 25 km 六边形">
+      <div class="brand" title="中华文明地图 · 真实数据 · 25 km 六边形" data-i18n-title="中华文明地图 · 真实数据 · 25 km 六边形">
         <svg class="emblem" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#ee1c25"/><path fill="#ffff00" d="M5.000,2.000L5.674,4.073L7.853,4.073L6.090,5.354L6.763,7.427L5.000,6.146L3.237,7.427L3.910,5.354L2.147,4.073L4.326,4.073ZM9.143,2.514L9.620,1.966L9.246,1.343L9.914,1.628L10.391,1.080L10.328,1.803L10.996,2.088L10.288,2.251L10.224,2.975L9.851,2.352ZM11.010,4.141L11.662,3.821L11.560,3.102L12.065,3.624L12.718,3.304L12.378,3.946L12.884,4.467L12.168,4.343L11.829,4.985L11.726,4.266ZM11.038,6.725L11.765,6.699L11.964,6.001L12.213,6.683L12.939,6.657L12.367,7.105L12.616,7.787L12.014,7.382L11.442,7.830L11.641,7.131ZM9.219,8.375L9.899,8.632L10.353,8.064L10.319,8.790L10.999,9.046L10.298,9.239L10.265,9.964L9.865,9.357L9.165,9.550L9.618,8.982Z"/></svg>
-        <span class="bt">中华人民共和国</span>
+        <span class="bt" data-i18n="中华人民共和国">中华人民共和国</span>
       </div>
       <div class="search-wrap">
         <svg class="s-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.4 10.4L14 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <input id="search" type="search" placeholder="搜索城市、区县、省份" autocomplete="off" aria-label="搜索城市、区县、省份">
+        <input id="search" type="search" placeholder="搜索城市、区县、省份" data-i18n-ph="搜索城市、区县、省份" autocomplete="off" aria-label="搜索城市、区县、省份" data-i18n-aria="搜索城市、区县、省份">
         <kbd class="s-kbd" aria-hidden="true">/</kbd>
       </div>
-      <div id="yields" class="yields" role="toolbar" aria-label="全国产出"></div>
+      <div id="yields" class="yields" role="toolbar" aria-label="全国产出" data-i18n-aria="全国产出"></div>
       <div class="tb-spacer"></div>
       <div class="top-actions">
         <span id="turn" class="turn"></span>
-        <button id="btn-share" class="topbtn" title="分享当前视图" aria-label="分享"><span class="tb-ic">🔗</span><span class="tb-l">分享</span></button>
-        <button id="btn-help" class="icon-btn" title="快捷键（?）" aria-label="快捷键">?</button>
-        <a id="btn-github" class="icon-btn gh-btn" href="https://github.com/wanghao2025100-oss/chinacivmap" target="_blank" rel="noopener noreferrer" title="GitHub 源码（MIT 开源）" aria-label="在 GitHub 查看源码"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
-        <button id="btn-almanac" class="topbtn" title="百科：说明、口径与数据来源" aria-label="百科"><span class="tb-ic">📖</span><span class="tb-l">百科</span></button>
+        <button id="btn-share" class="topbtn" title="分享当前视图" data-i18n-title="分享当前视图" aria-label="分享" data-i18n-aria="分享"><span class="tb-ic">🔗</span><span class="tb-l" data-i18n="分享">分享</span></button>
+        <button id="btn-help" class="icon-btn" title="快捷键（?）" data-i18n-title="快捷键（?）" aria-label="快捷键" data-i18n-aria="快捷键">?</button>
+        <a id="btn-github" class="icon-btn gh-btn" href="https://github.com/wanghao2025100-oss/chinacivmap" target="_blank" rel="noopener noreferrer" title="GitHub 源码（MIT 开源）" data-i18n-title="GitHub 源码（MIT 开源）" aria-label="在 GitHub 查看源码" data-i18n-aria="在 GitHub 查看源码"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
+        <button id="btn-almanac" class="topbtn" title="百科：说明、口径与数据来源" data-i18n-title="百科：说明、口径与数据来源" aria-label="百科" data-i18n-aria="百科"><span class="tb-ic">📖</span><span class="tb-l" data-i18n="百科">百科</span></button>
       </div>
     </div>
   </header>
@@ -59,20 +59,20 @@
   <!-- 旧视角栏：已由右下角视角工具条取代；保留隐藏元素供 civlenses 的「更多…」钩子挂载 -->
   <nav id="lensbar" hidden></nav>
   <main id="stage">
-    <canvas id="map" role="img" aria-label="中华文明地图：中国 25 公里六边形地图。用方向键平移、加减号缩放、0 回到全国；按 / 搜索城市或省份，按 ? 查看操作说明。"></canvas>
+    <canvas id="map" role="img" aria-label="中华文明地图：中国 25 公里六边形地图。用方向键平移、加减号缩放、0 回到全国；按 / 搜索城市或省份，按 ? 查看操作说明。" data-i18n-aria="中华文明地图：中国 25 公里六边形地图。用方向键平移、加减号缩放、0 回到全国；按 / 搜索城市或省份，按 ? 查看操作说明。"></canvas>
     <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
     <div id="tooltip" class="hidden"></div>
     <div id="lens-area">
       <div id="lens-pop"></div>
       <div id="legend" class="panel"></div>
-      <div id="dock" class="panel" role="toolbar" aria-label="视角与图层"></div>
+      <div id="dock" class="panel" role="toolbar" aria-label="视角与图层" data-i18n-aria="视角与图层"></div>
     </div>
-    <div id="disclaimer" role="note">本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准</div>
-    <div id="zoomctl"><button data-z="in" title="放大（+）" aria-label="放大">＋</button><button data-z="out" title="缩小（-）" aria-label="缩小">－</button><button data-z="home" title="回到全国（0）" aria-label="回到全国">⌂</button></div>
+    <div id="disclaimer" role="note"><span data-i18n="本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准">本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准</span><span class="disc-zh" lang="zh-CN">本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准</span></div>
+    <div id="zoomctl"><button data-z="in" title="放大（+）" data-i18n-title="放大（+）" aria-label="放大" data-i18n-aria="放大">＋</button><button data-z="out" title="缩小（-）" data-i18n-title="缩小（-）" aria-label="缩小" data-i18n-aria="缩小">－</button><button data-z="home" title="回到全国（0）" data-i18n-title="回到全国（0）" aria-label="回到全国" data-i18n-aria="回到全国">⌂</button></div>
   </main>
-  <aside id="panel" class="hidden"><button class="close" id="panel-close" aria-label="关闭">×</button><div id="panel-body"></div></aside>
-  <div id="modal" class="hidden"><div class="modal-card" role="dialog" aria-modal="true"><button class="close" id="modal-close" aria-label="关闭">×</button><div id="modal-body"></div></div></div>
-  <div id="loading"><div class="ld-emblem">⬡</div>正在载入地图…</div>
+  <aside id="panel" class="hidden"><button class="close" id="panel-close" aria-label="关闭" data-i18n-aria="关闭">×</button><div id="panel-body"></div></aside>
+  <div id="modal" class="hidden"><div class="modal-card" role="dialog" aria-modal="true"><button class="close" id="modal-close" aria-label="关闭" data-i18n-aria="关闭">×</button><div id="modal-body"></div></div></div>
+  <div id="loading"><div class="ld-emblem">⬡</div><span data-i18n="正在载入地图…">正在载入地图…</span></div>
 </div>
 <script type="module" src="js/main.js"></script>
 </body>

@@ -1,6 +1,6 @@
 /* 精选视角 / 叠加层 —— civlenses.js、overlays.js */
 #lensbar .more-group { margin-left: auto; padding-left: 6px; border-left: 1px solid #22384f; border-right: 0; position: sticky; right: 0; background: #0e1926; }
-#lensbar .more-btn { background: #102033; border: 1px dashed #3a5470; color: var(--muted); }
+#lensbar .more-btn { background: #102033; border: 1px dashed #3a5470; color: var(--muted); max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #lensbar .more-btn:hover { color: var(--gold-2); border-color: var(--gold); }
 #lensbar .more-btn.on { background: var(--gold); color: #1b1404; border-style: solid; }
 

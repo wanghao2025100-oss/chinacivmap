@@ -20,6 +20,7 @@
 //   window 事件 'provview:change'、app.mapLayers.onChange、app.addEscLayer(order, isOpen, close)
 //   app.currentView() → { view: 'city'|'prov'|null, city?, prov? }   （优先于本模块的 DOM 推断）
 //   app.mapLayers.{items,get,toggle,serialize,apply,isDefault,onChange}（overlays 模块）
+import { t, pn, LANG, isZh } from './i18n.js';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const vis = (el) => !!el && !el.classList.contains('hidden');
@@ -234,13 +235,13 @@ function panLoop() {
 function toggleResources() {
   const ML = APP.mapLayers;
   if (ML && typeof ML.toggle === 'function' && ML.items?.some((d) => d.key === 'resources')) {
-    ML.toggle('resources'); toast(`资源图标：<b>${ML.get('resources') ? '开' : '关'}</b>`); return;
+    ML.toggle('resources'); toast(ML.get('resources') ? t('资源图标：<b>开</b>') : t('资源图标：<b>关</b>')); return;
   }
   // 没有图层开关时：在「资源」视角与上一个视角之间切换
   const R = findLens('civ:resource');
   if (!R) return;
-  if (APP.state.lens === R) { const back = toggleResources.prev || APP.LENSES.find((l) => l.default); if (back) APP.setLens(back); toast(`视角：${esc(back?.label || '')}`); }
-  else { toggleResources.prev = APP.state.lens; APP.setLens(R); toast('视角：资源'); }
+  if (APP.state.lens === R) { const back = toggleResources.prev || APP.LENSES.find((l) => l.default); if (back) APP.setLens(back); toast(esc(t('视角：{label}', { label: back?.label || '' }))); }
+  else { toggleResources.prev = APP.state.lens; APP.setLens(R); toast(esc(t('视角：资源'))); }
 }
 
 // ---------- 视角轮换 ----------
@@ -250,7 +251,7 @@ function cycleLens(dir) {
   const i = list.indexOf(APP.state.lens);
   const L = list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length];
   APP.setLens(L);
-  toast(`视角：<b>${esc(L.label)}</b> <small>${list.indexOf(L) + 1} / ${list.length}</small>`);
+  toast(t('视角：<b>{label}</b> <small>{i} / {n}</small>', { label: esc(L.label), i: list.indexOf(L) + 1, n: list.length }));
 }
 
 // ---------- 操作说明 ----------
@@ -261,34 +262,34 @@ function showShortcuts() {
   const k = (s) => `<kbd>${s}</kbd>`;
   const row = (keys, what) => `<div class="us-kr"><span class="us-kk">${keys}</span><span>${what}</span></div>`;
   kbdEl = document.createElement('div');
-  kbdEl.id = 'us-keys'; kbdEl.setAttribute('role', 'dialog'); kbdEl.setAttribute('aria-modal', 'true'); kbdEl.setAttribute('aria-label', '操作说明');
+  kbdEl.id = 'us-keys'; kbdEl.setAttribute('role', 'dialog'); kbdEl.setAttribute('aria-modal', 'true'); kbdEl.setAttribute('aria-label', t('操作说明'));
   kbdEl.innerHTML = `<div class="us-card" tabindex="-1">
-    <button class="us-x" type="button" aria-label="关闭">×</button>
-    <h2><span class="us-q">?</span>操作说明</h2>
+    <button class="us-x" type="button" aria-label="${t('关闭')}">×</button>
+    <h2><span class="us-q">?</span>${t('操作说明')}</h2>
     <div class="us-cols">
-      <section><h3>移动</h3>
-        ${row('拖动', '平移地图')}
-        ${row(`${k('←')}${k('↑')}${k('→')}${k('↓')}`, '平移（按住）')}
-        ${row(`${k('W')}${k('A')}${k('S')}${k('D')}`, '平移（按住）')}
-        ${row(`滚轮 ${k('+')}${k('−')}`, '缩放')}
-        ${row('双击', '在该处放大一级')}
-        ${row('双指', '捏合缩放、拖动平移')}
-        ${row(k('0'), '回到全国')}
+      <section><h3>${t('移动')}</h3>
+        ${row(t('拖动'), t('平移地图'))}
+        ${row(`${k('←')}${k('↑')}${k('→')}${k('↓')}`, t('平移（按住）'))}
+        ${row(`${k('W')}${k('A')}${k('S')}${k('D')}`, t('平移（按住）'))}
+        ${row(`${t('滚轮')} ${k('+')}${k('−')}`, t('缩放'))}
+        ${row(t('双击'), t('在该处放大一级'))}
+        ${row(t('双指'), t('捏合缩放、拖动平移'))}
+        ${row(k('0'), t('回到全国'))}
       </section>
-      <section><h3>探索</h3>
-        ${row('点城市', '打开城市视图')}
-        ${row('点陆地', '打开所在省份')}
-        ${row(`${k('/')} 或 ${k('Ctrl')}${k('K')}`, '搜索城市 / 省 / 县')}
-        ${row(`${k('L')} / ${k('Shift')}${k('L')}`, '下一个 / 上一个视角')}
-        ${row(k('R'), '资源图标 开 / 关')}
+      <section><h3>${t('探索')}</h3>
+        ${row(t('点城市'), t('打开城市视图'))}
+        ${row(t('点陆地'), t('打开所在省份'))}
+        ${row(t('{a} 或 {b}', { a: k('/'), b: k('Ctrl') + k('K') }), t('搜索城市 / 省 / 县'))}
+        ${row(`${k('L')} / ${k('Shift')}${k('L')}`, t('下一个 / 上一个视角'))}
+        ${row(k('R'), t('资源图标 开 / 关'))}
       </section>
-      <section><h3>面板</h3>
-        ${row(k('?'), '本说明')}
-        ${row(k('Esc'), '依次关闭：本说明 → 窗口 → 搜索 → 分享 → 视角选择 → 抽屉 → 面板')}
-        ${row('🔗 分享', '复制本视图链接 / 下载图片')}
+      <section><h3>${t('面板')}</h3>
+        ${row(k('?'), t('本说明'))}
+        ${row(k('Esc'), t('依次关闭：本说明 → 窗口 → 搜索 → 分享 → 视角选择 → 抽屉 → 面板'))}
+        ${row(`🔗 ${t('分享')}`, t('复制本视图链接 / 下载图片'))}
       </section>
     </div>
-    <p class="us-foot">每个数字都来自公开数据（<span class="link" data-us-help="sources">数据来源</span>）。地址栏始终记录当前视图：视角、位置、缩放与打开的城市，复制即可重开同一画面。<span class="link" data-us-help="intro">完整说明 →</span></p>
+    <p class="us-foot">${t('每个数字都来自公开数据（{src}）。地址栏始终记录当前视图：视角、位置、缩放与打开的城市，复制即可重开同一画面。', { src: `<span class="link" data-us-help="sources">${t('数据来源')}</span>` })}<span class="link" data-us-help="intro">${t('完整说明 →')}</span></p>
   </div>`;
   document.body.appendChild(kbdEl);
   kbdEl.addEventListener('click', (e) => {
@@ -306,7 +307,7 @@ function showShortcuts() {
   });
   kbdEl.querySelectorAll('.link[data-us-help]').forEach((x) => { x.tabIndex = 0; x.setAttribute('role', 'link'); });
   $('.us-card', kbdEl).focus({ preventScroll: true });
-  APP.announce?.('操作说明已打开，按 Esc 关闭');
+  APP.announce?.(t('操作说明已打开，按 Esc 关闭'));
 }
 let kbdPrevFocus = null;
 function closeShortcuts() {
@@ -319,19 +320,25 @@ function closeShortcuts() {
 
 // ---------- 分享 ----------
 let shareEl = null, shareBtn = null;
-function shareUrl() { write(false); return location.href; }
+// 非简体中文时在分享链接末尾带上 lang=（i18n.js 载入时读取地址里的 lang=），地址栏本身不写
+function shareUrl() {
+  write(false); const u = location.href;
+  if (isZh || /[?&#]lang=/.test(u)) return u;
+  const i = u.indexOf('#');
+  return i < 0 ? `${u}#lang=${LANG}` : `${u}${i < u.length - 1 ? '&' : ''}lang=${LANG}`;
+}
 function share(anchor) {
   if (shareEl) { closeShare(); return; }
   if (anchor && anchor.getBoundingClientRect) shareBtn = anchor;
   else shareBtn = $('#btn-share') || shareBtn;
   closeShortcuts();
   const url = shareUrl();
-  shareEl = document.createElement('div'); shareEl.id = 'us-share'; shareEl.setAttribute('role', 'dialog'); shareEl.setAttribute('aria-label', '分享此视图');
-  shareEl.innerHTML = `<div class="us-sh-t">分享此视图</div>
-    <button class="us-sh-i" type="button" data-act="copy"><span class="us-ic">🔗</span><span><b>复制链接</b><small>打开后回到同一视角、位置与缩放</small></span></button>
-    <button class="us-sh-i" type="button" data-act="png"><span class="us-ic">🖼️</span><span><b>下载图片</b><small>1600×900 PNG，附标题条</small></span></button>
+  shareEl = document.createElement('div'); shareEl.id = 'us-share'; shareEl.setAttribute('role', 'dialog'); shareEl.setAttribute('aria-label', t('分享此视图'));
+  shareEl.innerHTML = `<div class="us-sh-t">${t('分享此视图')}</div>
+    <button class="us-sh-i" type="button" data-act="copy"><span class="us-ic">🔗</span><span><b>${t('复制链接')}</b><small>${t('打开后回到同一视角、位置与缩放')}</small></span></button>
+    <button class="us-sh-i" type="button" data-act="png"><span class="us-ic">🖼️</span><span><b>${t('下载图片')}</b><small>${t('1600×900 PNG，附标题条')}</small></span></button>
     <div class="us-sh-st" aria-live="polite"></div>
-    <input class="us-sh-url hidden" type="text" readonly value="${esc(url)}" aria-label="本视图链接">`;
+    <input class="us-sh-url hidden" type="text" readonly value="${esc(url)}" aria-label="${t('本视图链接')}">`;
   document.body.appendChild(shareEl);
   place();
   const st = $('.us-sh-st', shareEl), inp = $('.us-sh-url', shareEl);
@@ -342,17 +349,17 @@ function share(anchor) {
       let ok = false;
       try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(u); ok = true; } } catch (err) { /* 回退 */ }
       if (!ok) { inp.classList.remove('hidden'); inp.focus(); inp.select(); try { ok = document.execCommand('copy'); } catch (err) { ok = false; } }
-      st.textContent = ok ? '✓ 链接已复制' : '无法自动复制，请手动复制下面的链接';
+      st.textContent = ok ? t('✓ 链接已复制') : t('无法自动复制，请手动复制下面的链接');
       if (!ok) { inp.classList.remove('hidden'); inp.select(); }
     } else {
-      b.disabled = true; st.textContent = '正在生成图片…';
+      b.disabled = true; st.textContent = t('正在生成图片…');
       try {
         const blob = await exportImage();
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-        a.download = `中华文明地图-${(APP.state.lens?.label || '地图').replace(/[\\/:*?"<>|\s]+/g, '')}.png`;
+        a.download = `${t('中华文明地图')}-${(APP.state.lens?.label || t('地图')).replace(/[\\/:*?"<>|\s]+/g, '')}.png`;
         document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        st.textContent = '✓ 图片已下载';
-      } catch (err) { console.warn(err); st.textContent = '生成图片失败：' + (err.message || err); }
+        st.textContent = t('✓ 图片已下载');
+      } catch (err) { console.warn(err); st.textContent = t('生成图片失败：{msg}', { msg: err.message || err }); }
       finally { b.disabled = false; }
     }
   });
@@ -379,14 +386,16 @@ function bgColor() {
 function viewCaption() {
   const v = currentView(), S = APP.store, m = APP.map;
   const civ = S.layers.civ;
-  if (v.view === 'city' && v.city) { const c = civ?.cities?.find((x) => x.adcode === v.city); return (c?.name || S.cityName?.(v.city) || '') + ' · 城市视图'; }
-  if (v.view === 'prov' && v.prov) return (S.provName?.(v.prov) || '') + ' · 省视图';
-  if (m.selected >= 0 && vis($('#panel'))) { const c = S.countyOfHex(m.selected); if (c) return [S.provName(c.prov), c.name].filter((x, i, a) => x && a.indexOf(x) === i).join(' · '); }
+  if (v.view === 'city' && v.city) { const c = civ?.cities?.find((x) => x.adcode === v.city); return t('{name} · 城市视图', { name: pn(c?.name || S.cityName?.(v.city) || '') }); }
+  if (v.view === 'prov' && v.prov) return t('{name} · 省视图', { name: pn(S.provName?.(v.prov) || '') });
+  if (m.selected >= 0 && vis($('#panel'))) { const c = S.countyOfHex(m.selected); if (c) return [S.provName(c.prov), c.name].filter((x, i, a) => x && a.indexOf(x) === i).map((x) => pn(x)).join(' · '); }
   return '';
 }
-export const DISCLAIMER = '本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准';
+export const DISCLAIMER = t('本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准');
+// 译文可能比中文长：非简体中文时按可用宽度压缩（fillText 的 maxWidth）；简体中文与原来完全一致
+const fitW = (w) => (isZh ? undefined : w);
 export async function exportImage(W = 1600, H = 900, opts = {}) {
-  const m = APP.map; if (!m) throw new Error('地图未就绪');
+  const m = APP.map; if (!m) throw new Error(t('地图未就绪'));
   const STRIP = 98, MH = H - STRIP;
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const o = out.getContext('2d');
@@ -419,7 +428,7 @@ export async function exportImage(W = 1600, H = 900, opts = {}) {
     ss.renderInset(o, iw, { lineScale: 1.6 });
     o.restore();
     o.strokeStyle = '#c9a45c'; o.lineWidth = 2; o.strokeRect(ix, iy, iw, ih);
-    const tl = '南海诸岛'; o.font = '700 17px "Noto Serif SC", "Songti SC", "SimSun", serif';
+    const tl = t('南海诸岛'); o.font = '700 17px "Noto Serif SC", Georgia, "Palatino Linotype", "Songti SC", "SimSun", serif';
     const tw = o.measureText(tl).width + 16, th = 26;
     o.fillStyle = 'rgba(10,20,32,0.92)'; o.fillRect(ix + iw - tw, iy + ih - th, tw, th);
     o.strokeStyle = '#c9a45c'; o.lineWidth = 1.5; o.strokeRect(ix + iw - tw, iy + ih - th, tw, th);
@@ -430,7 +439,7 @@ export async function exportImage(W = 1600, H = 900, opts = {}) {
   o.fillStyle = g; o.fillRect(0, MH, W, STRIP);
   o.fillStyle = '#c9a45c'; o.fillRect(0, MH, W, 1.5);
   await document.fonts?.ready?.catch?.(() => {});
-  const serif = '"Noto Serif SC", "Songti SC", "SimSun", serif', sans = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+  const serif = '"Noto Serif SC", Georgia, "Palatino Linotype", "Songti SC", "SimSun", serif', sans = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
   o.textBaseline = 'middle';
   // 徽记
   const ex = 40, ey = MH + 36;
@@ -439,14 +448,16 @@ export async function exportImage(W = 1600, H = 900, opts = {}) {
   o.fillStyle = '#ecd08e'; o.font = `700 18px ${serif}`; o.textAlign = 'center'; o.fillText('华', ex, ey + 1);
   o.textAlign = 'left';
   o.fillStyle = '#ecd08e'; o.font = `700 28px ${serif}`;
-  const title = '中华文明地图'; o.fillText(title, 72, ey - 1);
+  const title = t('中华文明地图'); o.fillText(title, 72, ey - 1);
   let x = 72 + o.measureText(title).width + 22;
   const L = APP.state.lens, vc = viewCaption();
-  const sub = [L ? `视角：${L.label}` : '', vc].filter(Boolean).join('　·　');
+  const sub = [L ? t('视角：{label}', { label: L.label }) : '', vc].filter(Boolean).join('　·　');
   o.fillStyle = '#efe4c6'; o.font = `500 19px ${serif}`;
-  o.fillText(sub, x, ey - 9);
+  const subW = fitW(W - x - 260);
+  if (subW == null) o.fillText(sub, x, ey - 9); else o.fillText(sub, x, ey - 9, subW);
   o.fillStyle = '#b9ab88'; o.font = `13px ${sans}`;
-  o.fillText('真实公开数据 · 25 km 六边形（格内数值多为县 / 市统计按规则摊分，不是实测）', x, ey + 15);
+  const note = t('真实公开数据 · 25 km 六边形（格内数值多为县 / 市统计按规则摊分，不是实测）');
+  if (subW == null) o.fillText(note, x, ey + 15); else o.fillText(note, x, ey + 15, subW);
   o.textAlign = 'right'; o.fillStyle = '#b9ab88'; o.font = `14px ${sans}`;
   o.fillText(opts.host || (location.host + location.pathname).replace(/\/index\.html$/, '/').replace(/\/$/, ''), W - 24, ey - 9);
   o.fillStyle = '#8f8468'; o.font = `12px ${sans}`;
@@ -454,8 +465,8 @@ export async function exportImage(W = 1600, H = 900, opts = {}) {
   // 合规声明（页脚）
   o.fillStyle = 'rgba(255,255,255,0.08)'; o.fillRect(0, H - 26, W, 26);
   o.textAlign = 'center'; o.fillStyle = '#d8cba6'; o.font = `13px ${sans}`;
-  o.fillText(DISCLAIMER, W / 2, H - 13);
-  return await new Promise((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('toBlob 返回空'))), 'image/png'));
+  if (isZh) o.fillText(DISCLAIMER, W / 2, H - 13); else o.fillText(DISCLAIMER, W / 2, H - 13, W - 32);
+  return await new Promise((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error(t('toBlob 返回空')))), 'image/png'));
 }
 
 // ---------- 键盘 ----------
@@ -563,7 +574,7 @@ export async function install(app) {
   // 分享按钮：main 的 #btn-share 调 app.share(btn)；旧版页面没有时自己加一个
   shareBtn = $('#btn-share');
   if (!shareBtn) {
-    shareBtn = app.topButtons('分享', '分享此视图：复制链接 / 下载图片', () => share(), '🔗');
+    shareBtn = app.topButtons(t('分享'), t('分享此视图：复制链接 / 下载图片'), () => share(), '🔗');
   }
   shareBtn.setAttribute('aria-haspopup', 'dialog'); shareBtn.setAttribute('aria-expanded', 'false');
   // Esc 栈（main）：分享 = 20

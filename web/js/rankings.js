@@ -6,6 +6,7 @@
 //   · 地址：rank=<prov|city>:<指标>:<asc|desc>（排行榜打开时）；上色视角走 lens=rank:…，分享链接可直接复原。
 // 本模块给 app 增加：app.openRankings(level?, key?, dir?)。
 import { fmt } from './scales.js';
+import { t, pn, dn, isZh, bigNum, LOCALE } from './i18n.js';
 import { noFaith } from './prefs.js';
 
 let APP = null, STORE = null, EL = null;
@@ -18,51 +19,56 @@ const isN = (v) => typeof v === 'number' && isFinite(v);
 
 // ---------- 指标 ----------
 // get(row) → { v, est?, year? } | number | null；fmtV(v) → 显示文本；year / src：表头说明
-const YK = [['food', '食物'], ['production', '生产力'], ['gold', '金币'], ['science', '科技'], ['culture', '文化'], ['faith', '信仰']];
+const YK = [['food', t('食物')], ['production', t('生产力')], ['gold', t('金币')], ['science', t('科技')], ['culture', t('文化')], ['faith', t('信仰')]];
 const tv = (level, col, ad) => { const c = T?.[level]?.[col]; return c ? c.values?.[ad] ?? c.values?.[String(ad)] ?? null : null; };
 const tMeta = (level, col) => T?.[level]?.[col] || null;
-const layerSrc = (id) => { const m = STORE.meta(id); if (!m) return ''; const pubs = [...new Set((m.sources || []).map((s) => s.publisher || s.name).filter(Boolean))]; return pubs.slice(0, 2).join('、') + (pubs.length > 2 ? ' 等' : ''); };
-const wan = (v) => (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 亿' : (v / 1e4).toLocaleString('zh-CN', { maximumFractionDigits: v >= 1e7 ? 0 : 1 }) + ' 万');
-const yuanYi = (v) => (v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿' : v.toLocaleString('zh-CN', { maximumFractionDigits: v >= 1000 ? 0 : 1 }) + ' 亿');
-const int = (v) => Math.round(v).toLocaleString('zh-CN');
-const dec = (d) => (v) => v.toLocaleString('zh-CN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const layerSrc = (id) => { const m = STORE.meta(id); if (!m) return ''; const pubs = [...new Set((m.sources || []).map((s) => s.publisher || s.name).filter(Boolean))]; const s = pubs.slice(0, 2).map(dn).join(isZh ? '、' : ', '); return pubs.length > 2 ? t('{list} 等', { list: s }) : s; };
+// 简体中文保持原样（万 / 亿）；其他语言走 bigNum（汉字圈 萬 / 億，其余 K / M / B）
+const wan = (v) => !isZh ? bigNum(v).s : (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 亿' : (v / 1e4).toLocaleString(LOCALE, { maximumFractionDigits: v >= 1e7 ? 0 : 1 }) + ' 万');
+const yuanYi = (v) => !isZh ? bigNum(v * 1e8).s : (v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿' : v.toLocaleString(LOCALE, { maximumFractionDigits: v >= 1000 ? 0 : 1 }) + ' 亿');
+const int = (v) => Math.round(v).toLocaleString(LOCALE);
+// 显示用单位：「亿元」列在非简体中文下已换算成元；「万人」等前缀单位交给 bigNum（非汉字圈乘回去）
+const dispUnit = (u) => (isZh || !u ? u || '' : u === '亿元' ? t('元') : bigNum(1, u).unit);
+const dec = (d) => (v) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 
 function provMetrics() {
   const M = [
-    { key: 'pop', label: '人口', unit: '人', fmtV: wan, year: '2025 年末', src: '各省 2025 年统计公报', get: (p) => p.pop?.value ?? null },
-    { key: 'gdp', label: 'GDP', unit: '亿元', fmtV: yuanYi, year: '2025', src: '各省 2025 年统计公报（经聚汇数据汇编）', get: (p) => p.gdp?.value ?? null },
-    { key: 'gdppc', label: '人均 GDP', unit: '元', fmtV: int, col: 'economy.gdpPerCapita2025', layer: 'economy', get: (p) => tv('province', 'economy.gdpPerCapita2025', p.adcode) },
-    { key: 'income', label: '居民人均可支配收入', unit: '元', fmtV: int, col: 'livelihood.income2025', layer: 'livelihood', yearNote: '2025（缺 2025 的省用 2024）',
+    { key: 'pop', label: t('人口'), unit: '人', fmtV: wan, year: t('2025 年末'), src: t('各省 2025 年统计公报'), get: (p) => p.pop?.value ?? null },
+    { key: 'gdp', label: t('GDP'), unit: '亿元', fmtV: yuanYi, year: '2025', src: t('各省 2025 年统计公报（经聚汇数据汇编）'), get: (p) => p.gdp?.value ?? null },
+    { key: 'gdppc', label: t('人均 GDP'), unit: '元', fmtV: int, col: 'economy.gdpPerCapita2025', layer: 'economy', get: (p) => tv('province', 'economy.gdpPerCapita2025', p.adcode) },
+    { key: 'income', label: t('居民人均可支配收入'), unit: '元', fmtV: int, col: 'livelihood.income2025', layer: 'livelihood', yearNote: t('2025（缺 2025 的省用 2024）'),
       get: (p) => { const v = tv('province', 'livelihood.income2025', p.adcode); if (v != null) return { v, year: 2025 }; const w = tv('province', 'livelihood.income2024', p.adcode); return w != null ? { v: w, year: 2024 } : null; } },
-    { key: 'college', label: '大学文化程度', unit: '人/10万人', fmtV: int, col: 'census.collegePer100k', layer: 'census', year: '2020（七普）', get: (p) => tv('province', 'census.collegePer100k', p.adcode) },
-    { key: 'eduyears', label: '平均受教育年限', unit: '年', fmtV: dec(2), col: 'census.avgYears15', layer: 'census', year: '2020（七普）', get: (p) => tv('province', 'census.avgYears15', p.adcode) },
-    { key: 'urban', label: '城镇化率', unit: '%', fmtV: dec(1), col: 'livelihood.urbanRate2025', layer: 'livelihood', yearNote: '2025（缺 2025 的省用 2020 七普）',
+    { key: 'college', label: t('大学文化程度'), unit: '人/10万人', fmtV: int, col: 'census.collegePer100k', layer: 'census', year: t('2020（七普）'), get: (p) => tv('province', 'census.collegePer100k', p.adcode) },
+    { key: 'eduyears', label: t('平均受教育年限'), unit: '年', fmtV: dec(2), col: 'census.avgYears15', layer: 'census', year: t('2020（七普）'), get: (p) => tv('province', 'census.avgYears15', p.adcode) },
+    { key: 'urban', label: t('城镇化率'), unit: '%', fmtV: dec(1), col: 'livelihood.urbanRate2025', layer: 'livelihood', yearNote: t('2025（缺 2025 的省用 2020 七普）'),
       get: (p) => { const v = tv('province', 'livelihood.urbanRate2025', p.adcode); if (v != null) return { v, year: 2025 }; const w = tv('province', 'population.urbanRate2020', p.adcode); return w != null ? { v: w, year: 2020 } : null; } },
-    { key: 'doctors', label: '每千人医师', unit: '人', fmtV: dec(2), col: 'livelihood.doctorsPer1k2025', layer: 'livelihood', yearNote: '2025（缺 2025 的省用 2024）',
+    { key: 'doctors', label: t('每千人医师'), unit: '人', fmtV: dec(2), col: 'livelihood.doctorsPer1k2025', layer: 'livelihood', yearNote: t('2025（缺 2025 的省用 2024）'),
       get: (p) => { const v = tv('province', 'livelihood.doctorsPer1k2025', p.adcode); if (v != null) return { v, year: 2025 }; const w = tv('province', 'livelihood.doctorsPer1k2024', p.adcode); return w != null ? { v: w, year: 2024 } : null; } },
-    { key: 'lifeexp', label: '出生预期寿命', unit: '岁', fmtV: dec(1), col: 'livelihood.lifeExp2019', layer: 'livelihood', year: '2019', get: (p) => tv('province', 'livelihood.lifeExp2019', p.adcode) },
+    { key: 'lifeexp', label: t('出生预期寿命'), unit: '岁', fmtV: dec(1), col: 'livelihood.lifeExp2019', layer: 'livelihood', year: '2019', get: (p) => tv('province', 'livelihood.lifeExp2019', p.adcode) },
   ];
-  for (const [k, n] of YK) M.push({ key: 'y_' + k, label: n, unit: '点', fmtV: int, yield: k, year: '随分量（本图合成）', src: '本图合成，全国合计 100,000 点（见百科「产出」）', get: (p) => p.yields?.[k] ?? null });
+  for (const [k, n] of YK) M.push({ key: 'y_' + k, label: n, unit: '点', fmtV: int, yield: k, year: t('随分量（本图合成）'), src: t('本图合成，全国合计 100,000 点（见百科「产出」）'), get: (p) => p.yields?.[k] ?? null });
   return M;
 }
 function cityMetrics() {
   const M = [
-    { key: 'pop', label: '人口（全市常住）', unit: '人', fmtV: wan, year: '2025 年末（港澳 2021）', src: '各市 2025 年统计公报；54 市为估算（标 ≈）', get: (c) => (c.pop ? { v: c.pop.value, est: !!c.pop.est, year: c.pop.year } : null) },
-    { key: 'gdp', label: 'GDP', unit: '亿元', fmtV: yuanYi, year: '2025', src: '各市 2025 年统计公报（多经聚汇数据汇编）；推算值标 ≈', get: (c) => (c.gdp ? { v: c.gdp.value, est: !!(c.gdp.method && !/^reported|official/.test(c.gdp.method)), year: c.gdp.year } : null) },
-    { key: 'gdppc', label: '人均 GDP', unit: '元', fmtV: int, year: '2025', src: '官方人均 GDP，或 GDP ÷ 常住人口（标 ≈）', get: (c) => (c.gdpPerCap ? { v: c.gdpPerCap.value, est: !!c.gdpPerCap.est } : null) },
-    { key: 'income', label: '居民人均可支配收入', unit: '元', fmtV: int, col: 'livelihood.income', layer: 'livelihood', yearNote: '最新公报年份（2022–2025，见单元格）',
+    { key: 'pop', label: t('人口（全市常住）'), unit: '人', fmtV: wan, year: t('2025 年末（港澳 2021）'), src: t('各市 2025 年统计公报；54 市为估算（标 ≈）'), get: (c) => (c.pop ? { v: c.pop.value, est: !!c.pop.est, year: c.pop.year } : null) },
+    { key: 'gdp', label: t('GDP'), unit: '亿元', fmtV: yuanYi, year: '2025', src: t('各市 2025 年统计公报（多经聚汇数据汇编）；推算值标 ≈'), get: (c) => (c.gdp ? { v: c.gdp.value, est: !!(c.gdp.method && !/^reported|official/.test(c.gdp.method)), year: c.gdp.year } : null) },
+    { key: 'gdppc', label: t('人均 GDP'), unit: '元', fmtV: int, year: '2025', src: t('官方人均 GDP，或 GDP ÷ 常住人口（标 ≈）'), get: (c) => (c.gdpPerCap ? { v: c.gdpPerCap.value, est: !!c.gdpPerCap.est } : null) },
+    { key: 'income', label: t('居民人均可支配收入'), unit: '元', fmtV: int, col: 'livelihood.income', layer: 'livelihood', yearNote: t('最新公报年份（2022–2025，见单元格）'),
       get: (c) => { const v = tv('city', 'livelihood.income', c.adcode), e = tv('city', 'livelihood.incomeEst', c.adcode), y = tv('city', 'livelihood.incomeYear', c.adcode); if (v != null) return { v, year: y }; return e != null ? { v: e, est: true, year: y } : null; } },
-    { key: 'college', label: '大学文化程度', unit: '人/10万人', fmtV: int, col: 'census.collegePer100k', layer: 'census', year: '2020（七普）', get: (c) => tv('city', 'census.collegePer100k', c.adcode) },
-    { key: 'eduyears', label: '平均受教育年限', unit: '年', fmtV: dec(2), col: 'census.avgYears15', layer: 'census', year: '2020（七普）', get: (c) => tv('city', 'census.avgYears15', c.adcode) },
-    { key: 'urban', label: '城镇化率', unit: '%', fmtV: dec(1), col: 'livelihood.urbanRate', layer: 'livelihood', year: '最新公报', get: (c) => tv('city', 'livelihood.urbanRate', c.adcode) },
-    { key: 'doctors', label: '每千人医师', unit: '人', fmtV: dec(2), col: 'livelihood.doctorsPer1k', layer: 'livelihood', year: '最新公报 / 2024 年鉴', get: (c) => tv('city', 'livelihood.doctorsPer1k', c.adcode) },
+    { key: 'college', label: t('大学文化程度'), unit: '人/10万人', fmtV: int, col: 'census.collegePer100k', layer: 'census', year: t('2020（七普）'), get: (c) => tv('city', 'census.collegePer100k', c.adcode) },
+    { key: 'eduyears', label: t('平均受教育年限'), unit: '年', fmtV: dec(2), col: 'census.avgYears15', layer: 'census', year: t('2020（七普）'), get: (c) => tv('city', 'census.avgYears15', c.adcode) },
+    { key: 'urban', label: t('城镇化率'), unit: '%', fmtV: dec(1), col: 'livelihood.urbanRate', layer: 'livelihood', year: t('最新公报'), get: (c) => tv('city', 'livelihood.urbanRate', c.adcode) },
+    { key: 'doctors', label: t('每千人医师'), unit: '人', fmtV: dec(2), col: 'livelihood.doctorsPer1k', layer: 'livelihood', year: t('最新公报 / 2024 年鉴'), get: (c) => tv('city', 'livelihood.doctorsPer1k', c.adcode) },
   ];
-  for (const [k, n] of YK) M.push({ key: 'y_' + k, label: n, unit: '点', fmtV: int, yield: k, year: '随分量（本图合成）', src: '本图合成，全国合计 100,000 点（见百科「产出」）', get: (c) => c.yields?.[k] ?? null });
+  for (const [k, n] of YK) M.push({ key: 'y_' + k, label: n, unit: '点', fmtV: int, yield: k, year: t('随分量（本图合成）'), src: t('本图合成，全国合计 100,000 点（见百科「产出」）'), get: (c) => c.yields?.[k] ?? null });
   return M;
 }
 // 其余全部数值列（table.json 的省 / 市表，按图层分组）：可在「指标」下拉里选，也能排序、上色
 const EXTRA = {};
-const autoFmt = (unit) => (unit === '人' ? wan : unit === '亿元' ? yuanYi : (v) => fmt(v));
+const autoFmt = (unit) => (unit === '人' ? wan : unit === '亿元' ? yuanYi : isZh ? (v) => fmt(v) : (v) => bigNum(v, unit).s);
+// 图层名（manifest layers[].title）去掉括号里的说明，作下拉分组名
+const groupName = (title) => (isZh ? title.replace(/（.*?）/g, '') : t(title).replace(/（.*?）|\s*\([^)]*\)/g, '').trim());
 function extraMetrics(level) {
   if (!T) return [];
   if (EXTRA[level]) return EXTRA[level];
@@ -75,7 +81,7 @@ function extraMetrics(level) {
     if (vs.length < 5 || vs.filter(isN).length / vs.length < 0.9) continue; // 文字列（来源、方法说明等）不排
     const layer = c.layer || col.split('.')[0];
     const ym = /(?:19|20)\d\d/.exec(col.split('.').slice(1).join('.') + ' ' + (c.label || ''));
-    out.push({ key: 'c_' + col, label: c.label || col, unit: c.unit || '', fmtV: autoFmt(c.unit), col, layer, extra: true, group: (STORE.meta(layer)?.title || layer).replace(/（.*?）/g, ''), year: ym ? ym[0] : undefined, get: (r) => tv(lv, col, r.adcode) });
+    out.push({ key: 'c_' + col, label: c.label ? t(c.label) : col, unit: c.unit || '', fmtV: autoFmt(c.unit), col, layer, extra: true, group: groupName(STORE.meta(layer)?.title || layer), year: ym ? ym[0] : undefined, get: (r) => tv(lv, col, r.adcode) });
   }
   return (EXTRA[level] = out);
 }
@@ -85,30 +91,31 @@ const metricsOf = (level) => (level === 'prov' ? provMetrics() : cityMetrics()).
 // 字段说明里的内部引用（meta.xxx、表号、URL 提示）不对外显示
 const cleanDesc = (d) => {
   if (!d) return '';
-  const t = STORE.humanize(String(d))
+  if (!isZh) { const tr = t(String(d)); if (tr !== String(d)) return tr.length > 140 ? tr.slice(0, 140) + '…' : tr; }
+  const h = STORE.humanize(String(d))
     .replace(/[；;，,]?[^；;，,（(]*(meta\.[\w.]+|URL 见)[^；;，,）)]*/g, '') // 「每省原文 URL 见 meta.xxx」之类
     .replace(/（\s*）|\(\s*\)/g, '').replace(/[；;，,\s]+$/, '').trim();
-  return t.length > 70 ? t.slice(0, 70) + '…' : t;
+  return h.length > 70 ? h.slice(0, 70) + '…' : h;
 };
 // 年份与来源：显式给出的优先；否则取 table.json 字段说明 + 图层来源（与百科「数据来源」同源）
 function metaOf(level, m) {
   const tm = m.col ? tMeta(level === 'prov' ? 'province' : 'city', m.col) : null;
-  const year = m.yearNote || m.year || (STORE.meta(m.layer)?.year ? String(STORE.meta(m.layer).year).split('（')[0] : '');
-  const src = m.src || [layerSrc(m.layer), cleanDesc(tm?.desc)].filter(Boolean).join('；');
-  return { year, src, title: tm ? `${tm.label}：${tm.desc || ''}` : '' };
+  const year = m.yearNote || m.year || (STORE.meta(m.layer)?.year ? t(String(STORE.meta(m.layer).year).split('（')[0]) : '');
+  const src = m.src || [layerSrc(m.layer), cleanDesc(tm?.desc)].filter(Boolean).join(isZh ? '；' : '; ');
+  return { year, src, title: tm ? t('{label}：{desc}', { label: t(tm.label), desc: tm.desc ? t(tm.desc) : '' }) : '' };
 }
 const norm = (x) => (x == null ? null : typeof x === 'object' ? (isN(x.v) ? x : null) : isN(x) ? { v: x } : null);
 
 function rowsOf(level) {
   const civ = STORE.layers.civ;
   if (level === 'prov') return (civ.provinces || []).filter((p) => !NOSTATS.has(p.adcode)).map((p) => ({ ad: p.adcode, name: p.name, sub: '', raw: p }));
-  return (civ.cities || []).map((c) => ({ ad: c.adcode, name: c.name, sub: c.provName && c.provName !== c.name ? c.provName.replace(/(省|市|自治区|壮族|回族|维吾尔|特别行政区)+$/, '') : '', raw: c }));
+  return (civ.cities || []).map((c) => ({ ad: c.adcode, name: c.name, sub: c.provName && c.provName !== c.name ? (isZh ? c.provName.replace(/(省|市|自治区|壮族|回族|维吾尔|特别行政区)+$/, '') : pn(c.provName)) : '', raw: c }));
 }
 
 // ---------- 渲染 ----------
 function pickOptions(all, cur) {
-  const opt = (x) => `<option value="${esc(x.key)}"${x.key === cur ? ' selected' : ''}>${esc(x.label)}${x.unit ? `（${esc(x.unit)}）` : ''}</option>`;
-  const groups = new Map([['常用', all.filter((x) => !x.extra)]]);
+  const opt = (x) => `<option value="${esc(x.key)}"${x.key === cur ? ' selected' : ''}>${esc(x.label)}${x.unit ? `（${esc(dispUnit(x.unit))}）` : ''}</option>`;
+  const groups = new Map([[t('常用'), all.filter((x) => !x.extra)]]);
   for (const x of all) if (x.extra) { if (!groups.has(x.group)) groups.set(x.group, []); groups.get(x.group).push(x); }
   return [...groups].map(([g, list]) => `<optgroup label="${esc(g)} · ${list.length}">${list.map(opt).join('')}</optgroup>`).join('');
 }
@@ -125,25 +132,25 @@ function render() {
   const missing = rows.length - k;
   const mm = metaOf(level, m);
   const cell = (x, c) => {
-    const o = r0(c); if (!o) return '<td class="n nd">暂无</td>';
+    const o = r0(c); if (!o) return `<td class="n nd">${t('暂无')}</td>`;
     const yr = o.year && !/^20(25)$/.test(String(o.year)) && x.yearNote ? `<small class="yr">${esc(o.year)}</small>` : '';
-    return `<td class="n${x.key === m.key ? ' on' : ''}" title="${esc(o.est ? '估算值' : '')}">${o.est ? '≈' : ''}${esc(x.fmtV(o.v))}${yr}</td>`;
+    return `<td class="n${x.key === m.key ? ' on' : ''}" title="${esc(o.est ? t('估算值') : '')}">${o.est ? '≈' : ''}${esc(x.fmtV(o.v))}${yr}</td>`;
   };
   const r0 = (c) => c;
   EL.querySelector('.rk-body').innerHTML = `
     <div class="rk-metric">
-      <label class="rk-pick"><span>指标</span><select aria-label="选择排行指标">${pickOptions(all, m.key)}</select></label>
-      <div class="rk-mname"><b>${esc(m.label)}</b> <small>${esc(m.unit)}</small> · ${dir === 'desc' ? '从高到低' : '从低到高'}</div>
-      <div class="rk-msrc"><span>年份：${esc(mm.year || '—')}</span><span title="${esc(mm.title)}">来源：${esc(mm.src || '—')}</span>${missing ? `<span class="warn">${missing} 个${level === 'prov' ? '省' : '城市'}暂无此项，排在最后</span>` : ''}</div>
-      <button class="btn rk-paint" type="button">🎨 按此指标给地图上色</button>
+      <label class="rk-pick"><span>${t('指标')}</span><select aria-label="${t('选择排行指标')}">${pickOptions(all, m.key)}</select></label>
+      <div class="rk-mname"><b>${esc(m.label)}</b> <small>${esc(dispUnit(m.unit))}</small> · ${dir === 'desc' ? t('从高到低') : t('从低到高')}</div>
+      <div class="rk-msrc"><span>${esc(t('年份：{v}', { v: mm.year || '—' }))}</span><span title="${esc(mm.title)}">${esc(t('来源：{v}', { v: mm.src || '—' }))}</span>${missing ? `<span class="warn">${level === 'prov' ? t('{n} 个省暂无此项，排在最后', { n: missing }) : t('{n} 个城市暂无此项，排在最后', { n: missing })}</span>` : ''}</div>
+      <button class="btn rk-paint" type="button">🎨 ${t('按此指标给地图上色')}</button>
     </div>
-    <div class="rk-scroll" tabindex="0" aria-label="排行表，可横向滚动">
+    <div class="rk-scroll" tabindex="0" aria-label="${t('排行表，可横向滚动')}">
       <table class="rk-t">
-        <thead><tr><th class="rk-rk">名次</th><th class="rk-nm">${level === 'prov' ? '省区市' : '城市'}</th>${ms.map((x) => { const xm = metaOf(level, x); return `<th class="n${x.key === m.key ? ' on' : ''}" data-key="${x.key}" aria-sort="${x.key === m.key ? (dir === 'desc' ? 'descending' : 'ascending') : 'none'}" title="${esc(`${x.label}（${x.unit}）\n年份：${xm.year}\n来源：${xm.src}`)}"><button type="button">${esc(x.label)}${x.key === m.key ? (dir === 'desc' ? ' ▼' : ' ▲') : ''}</button><small>${esc(x.unit)}</small></th>`; }).join('')}</tr></thead>
-        <tbody>${rows.map((r) => `<tr data-ad="${r.ad}" tabindex="0"><td class="rk-rk">${r.rank ?? '—'}</td><td class="rk-nm"><span>${esc(r.name)}</span>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</td>${ms.map((x) => cell(x, r.cells[x.key])).join('')}</tr>`).join('')}</tbody>
+        <thead><tr><th class="rk-rk">${t('名次')}</th><th class="rk-nm">${level === 'prov' ? t('省区市') : t('城市')}</th>${ms.map((x) => { const xm = metaOf(level, x); return `<th class="n${x.key === m.key ? ' on' : ''}" data-key="${x.key}" aria-sort="${x.key === m.key ? (dir === 'desc' ? 'descending' : 'ascending') : 'none'}" title="${esc(`${x.label}（${dispUnit(x.unit)}）\n${t('年份：{v}', { v: xm.year })}\n${t('来源：{v}', { v: xm.src })}`)}"><button type="button">${esc(x.label)}${x.key === m.key ? (dir === 'desc' ? ' ▼' : ' ▲') : ''}</button><small>${esc(dispUnit(x.unit))}</small></th>`; }).join('')}</tr></thead>
+        <tbody>${rows.map((r) => `<tr data-ad="${r.ad}" tabindex="0"><td class="rk-rk">${r.rank ?? '—'}</td><td class="rk-nm"><span>${esc(pn(r.name))}</span>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</td>${ms.map((x) => cell(x, r.cells[x.key])).join('')}</tr>`).join('')}</tbody>
       </table>
     </div>
-    <div class="rk-foot">「指标」下拉里可选全部 ${all.length} 个数值指标；点表头切换升 / 降序；点一行在地图上定位并选中。≈ = 估算 / 推算值；「暂无」= 现有数据里没有这一项，不是零。年份不是 2025 的数值在单元格右下角注明。</div>`;
+    <div class="rk-foot">${t('「指标」下拉里可选全部 {n} 个数值指标；点表头切换升 / 降序；点一行在地图上定位并选中。≈ = 估算 / 推算值；「暂无」= 现有数据里没有这一项，不是零。年份不是 2025 的数值在单元格右下角注明。', { n: all.length })}</div>`;
   EL.querySelectorAll('.rk-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.level === level));
 }
 
@@ -155,7 +162,7 @@ async function rankLens(level, key) {
   const CL = APP.mods.civlenses;
   const id = `rank:${level}:${key}`;
   return {
-    id, group: '排行', label: `${m.label}（${level === 'prov' ? '省级' : '城市'}排行）`, desc: `按${level === 'prov' ? '省' : '城市'}的「${m.label}」分五档上色（每档单位数相同）`, layers: ['civ'], rank: true,
+    id, group: t('排行'), label: level === 'prov' ? t('{m}（省级排行）', { m: m.label }) : t('{m}（城市排行）', { m: m.label }), desc: level === 'prov' ? t('按省的「{m}」分五档上色（每档单位数相同）', { m: m.label }) : t('按城市的「{m}」分五档上色（每档单位数相同）', { m: m.label }), layers: ['civ'], rank: true,
     available: () => true,
     compute(store) {
       const units = new Map(rowsOf(level).map((r) => [r.ad, norm(m.get(r.raw))?.v ?? null]));
@@ -169,9 +176,9 @@ async function rankLens(level, key) {
       const lab = [`< ${f(br[0])}`, `${f(br[0])} – ${f(br[1])}`, `${f(br[1])} – ${f(br[2])}`, `${f(br[2])} – ${f(br[3])}`, `≥ ${f(br[3])}`];
       return {
         color: (i) => { const o = CL?.outsideFill?.(i); if (o) return o; const v = units.get(unitOf(i)); const c = cls(v); return c < 0 ? (CL?.nd ? CL.nd(i) : '#2a2f36') : CLASS_PAL[c]; },
-        legend: { type: 'cats', unit: m.unit, items: CLASS_PAL.map((c, k) => [c, lab[k]]).reverse() },
-        legendExtra: `<div class="lx-meta"><div><b>年份</b>${esc(metaOf(level, m).year)}</div><div><b>来源</b>${esc(metaOf(level, m).src)}</div><div><b>分档</b>按${level === 'prov' ? '省' : '城市'}数五等分（每档约 ${Math.round(vals.length / 5)} 个），格子取所在${level === 'prov' ? '省' : '城市'}的值；暂无数据的为深灰</div></div>`,
-        tooltip: (i) => { const u = unitOf(i); if (u == null) return ''; const v = units.get(u); const name = level === 'prov' ? store.provName(u) : store.cityName(u); return `${esc(name)} · ${esc(m.label)}：<b>${v == null ? '暂无' : esc(f(v)) + ' ' + esc(m.unit)}</b>`; },
+        legend: { type: 'cats', unit: dispUnit(m.unit), items: CLASS_PAL.map((c, k) => [c, lab[k]]).reverse() },
+        legendExtra: `<div class="lx-meta"><div><b>${t('年份')}</b>${esc(metaOf(level, m).year)}</div><div><b>${t('来源')}</b>${esc(metaOf(level, m).src)}</div><div><b>${t('分档')}</b>${level === 'prov' ? t('按省数五等分（每档约 {n} 个），格子取所在省的值；暂无数据的为深灰', { n: Math.round(vals.length / 5) }) : t('按城市数五等分（每档约 {n} 个），格子取所在城市的值；暂无数据的为深灰', { n: Math.round(vals.length / 5) })}</div></div>`,
+        tooltip: (i) => { const u = unitOf(i); if (u == null) return ''; const v = units.get(u); const name = level === 'prov' ? store.provName(u) : store.cityName(u); return `${esc(pn(name))} · ${esc(m.label)}：<b>${v == null ? t('暂无') : esc(f(v)) + ' ' + esc(dispUnit(m.unit))}</b>`; },
       };
     },
   };
@@ -189,7 +196,7 @@ async function open(level, key, dir) {
   if (dir) state.dir = dir === 'asc' ? 'asc' : 'desc';
   if (!EL) build();
   EL.hidden = false; document.body.classList.add('rk-open');
-  if (!T) { EL.querySelector('.rk-body').innerHTML = '<div class="rk-loading">正在载入统计表…</div>'; try { T = await STORE.loadTable(); } catch (e) { EL.querySelector('.rk-body').innerHTML = `<div class="rk-loading">统计表载入失败：${esc(e.message)}</div>`; return; } }
+  if (!T) { EL.querySelector('.rk-body').innerHTML = `<div class="rk-loading">${t('正在载入统计表…')}</div>`; try { T = await STORE.loadTable(); } catch (e) { EL.querySelector('.rk-body').innerHTML = `<div class="rk-loading">${t('统计表载入失败：{msg}', { msg: esc(e.message) })}</div>`; return; } }
   render();
   APP.urlState?.schedule?.('state');
 }
@@ -197,8 +204,8 @@ function close() { if (!EL || EL.hidden) return; EL.hidden = true; document.body
 const isOpen = () => !!EL && !EL.hidden;
 function build() {
   EL = document.createElement('section'); EL.id = 'rankings'; EL.className = 'panel'; EL.hidden = true;
-  EL.setAttribute('role', 'dialog'); EL.setAttribute('aria-label', '排行榜');
-  EL.innerHTML = `<header class="rk-head"><span class="rk-title">🏆 排行榜</span><span class="rk-tabs" role="tablist"><button type="button" role="tab" data-level="prov">省级 · 31</button><button type="button" role="tab" data-level="city">城市</button></span><button class="icon-btn rk-x" type="button" aria-label="关闭排行榜">✕</button></header><div class="rk-body"></div>`;
+  EL.setAttribute('role', 'dialog'); EL.setAttribute('aria-label', t('排行榜'));
+  EL.innerHTML = `<header class="rk-head"><span class="rk-title">🏆 ${t('排行榜')}</span><span class="rk-tabs" role="tablist"><button type="button" role="tab" data-level="prov">${t('省级 · 31')}</button><button type="button" role="tab" data-level="city">${t('城市')}</button></span><button class="icon-btn rk-x" type="button" aria-label="${t('关闭排行榜')}">✕</button></header><div class="rk-body"></div>`;
   document.getElementById('stage').appendChild(EL);
   EL.addEventListener('click', (e) => {
     if (e.target.closest('.rk-x')) { close(); return; }
@@ -215,14 +222,14 @@ function locate(ad) {
   const name = state.level === 'prov' ? STORE.provName(ad) : STORE.cityName(ad);
   if (window.innerWidth <= 720) close(); // 手机：先收起排行榜，露出地图
   APP.focusPlace({ kind: state.level === 'prov' ? 'province' : 'city', ad, name });
-  APP.announce?.(`已定位到${name}`);
+  APP.announce?.(t('已定位到{name}', { name: pn(name) }));
 }
 
 export async function install(app) {
   APP = app; STORE = app.store;
   if (!STORE.has('civ')) return;
   if (!document.querySelector('link[data-mod="rankings"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/rankings.css'; l.dataset.mod = 'rankings'; document.head.appendChild(l); }
-  app.topButtons('排行', '排行榜：省级与城市，按人口、GDP、收入、教育、六项产出等排序，可按指标给地图上色', () => (isOpen() ? close() : open()), '🏆');
+  app.topButtons(t('排行'), t('排行榜：省级与城市，按人口、GDP、收入、教育、六项产出等排序，可按指标给地图上色'), () => (isOpen() ? close() : open()), '🏆');
   app.openRankings = open;
   if (typeof app.addEscLayer === 'function') app.addEscLayer(35, isOpen, close);
   // 分享链接里的 lens=rank:<level>:<key>

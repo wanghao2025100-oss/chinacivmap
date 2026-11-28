@@ -129,3 +129,8 @@
   .ex-table { flex-basis: 300px; min-height: 300px; }
   .ex-axis .ex-btn.gold { padding: 4px 7px; }
 }
+/* 多语言：译文常比中文长，按钮行允许换行、过长文字省略 */
+.ex-axis.ex-tools { flex-wrap: wrap; }
+.ex-btn { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ex-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ex-tabs { flex-wrap: wrap; min-width: 0; }

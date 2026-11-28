@@ -1,4 +1,5 @@
 // 数据加载与查询
+import { t, isZh } from './i18n.js';
 const cache = new Map();
 async function j(url) {
   // 失败的请求不缓存：下次调用重新下载（否则断网一次后要刷新页面才能恢复）
@@ -35,13 +36,16 @@ export const store = {
     return null;
   },
   // 把一段文字里的内部字段路径（economy.county.gdp2025、population.province 等）换成中文；内部路径不出现在界面正文里
+  // 多语言：先把整段文字（数据里的说明原文）按原文翻译，再把其中的字段路径换成当前语言的字段名 / 图层名
   humanize(text) {
-    const LV = { county: '县级', city: '市级', province: '省级', hex: '格' };
-    return String(text ?? '')
-      .replace(/\b([a-z_]+)\.(county|city|province|hex)\.([A-Za-z0-9_]+)\b/g, (s, l, lv, f) => this.labelOf(`${l}.${lv}.${f}`) || this.labelOf(`${l}.${f}`) || s)
-      .replace(/\b([a-z_]+)\.(county|city|province)\b/g, (s, l, lv) => (this.meta(l) ? `${this.meta(l).title.replace(/（.*?）/g, '')}（${LV[lv]}）` : s))
-      .replace(/\b([a-z_]+)\.([A-Za-z][A-Za-z0-9_]+)\b/g, (s, l, f) => (this.meta(l) ? this.labelOf(`${l}.${f}`) || s : s))
-      .replace(/（?pipeline\/[\w.-]+\.mjs）?/g, '').replace(/sources\/\w+\.md/g, '百科「方法说明」');
+    const LV = { county: t('县级'), city: t('市级'), province: t('省级'), hex: t('格') };
+    const lab = (p) => { const l = this.labelOf(p); return l ? t(l) : l; };
+    const title = (m) => (isZh ? m.title.replace(/（.*?）/g, '') : t(m.title).replace(/（.*?）|\s*\([^)]*\)/g, '').trim());
+    return String(t(text ?? ''))
+      .replace(/\b([a-z_]+)\.(county|city|province|hex)\.([A-Za-z0-9_]+)\b/g, (s, l, lv, f) => lab(`${l}.${lv}.${f}`) || lab(`${l}.${f}`) || s)
+      .replace(/\b([a-z_]+)\.(county|city|province)\b/g, (s, l, lv) => (this.meta(l) ? t('{title}（{level}）', { title: title(this.meta(l)), level: LV[lv] }) : s))
+      .replace(/\b([a-z_]+)\.([A-Za-z][A-Za-z0-9_]+)\b/g, (s, l, f) => (this.meta(l) ? lab(`${l}.${f}`) || s : s))
+      .replace(/（?pipeline\/[\w.-]+\.mjs）?/g, '').replace(/sources\/\w+\.md/g, t('百科「方法说明」'));
   },
   async layer(id) { if (!this.has(id)) return null; if (!this.layers[id]) this.layers[id] = await j(`data/layers/${id}.json`); return this.layers[id]; },
   async loadTable() { if (!this.table) this.table = await j('data/table.json'); return this.table; },

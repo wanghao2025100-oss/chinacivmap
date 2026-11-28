@@ -14,7 +14,7 @@
 .tb-report { position: fixed; z-index: 35; display: flex; flex-direction: column; overflow: hidden; }
 .rp-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line-soft); background: linear-gradient(90deg, color-mix(in srgb, var(--yc) 18%, transparent), transparent 70%); }
 .rp-ic { font-size: 20px; }
-.rp-t { flex: 1; font: 700 16px var(--serif); letter-spacing: 0.16em; color: var(--gold-bright); }
+.rp-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 16px var(--serif); letter-spacing: 0.16em; color: var(--gold-bright); }
 .rp-body { overflow: auto; padding: 4px 14px 8px; scrollbar-width: thin; }
 .rp-big { font: 700 22px var(--serif); color: var(--gold-bright); margin-top: 6px; font-variant-numeric: tabular-nums; }
 .rp-big small, .rp-sub { font: 12px var(--sans); color: var(--ink-dim); }
@@ -53,6 +53,8 @@ body:has(#panel:not(.hidden)) #lens-area { right: 394px; }
 .dk-sep { width: 1px; height: 22px; background: var(--line-soft); margin: 0 2px; flex: none; }
 .dk-pick { max-width: 170px; }
 .dk-pick .dk-l { overflow: hidden; text-overflow: ellipsis; }
+/* 译文较长：快捷视角名、资源 / 图层按钮名过长时截断 */
+.dk-q .dk-l, .dk-res .dk-l, .dk-lay .dk-l { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 .dk-caret { color: var(--gold); font-size: 10px; transition: transform 0.15s; }
 .dk-pick.open .dk-caret { transform: rotate(180deg); }
 @media (max-width: 1100px) { .dk-q:not(.on) .dk-l { display: none; } .dk-q:not(.on) { padding: 0 7px; } }
@@ -214,7 +216,7 @@ body:has(#panel:not(.hidden)) #lens-area { right: 394px; }
 #southsea-inset { position: relative; width: 150px; padding: 0; line-height: 0; cursor: pointer; border: 1px solid #c9a45c; border-radius: 3px; overflow: hidden; box-shadow: 0 2px 10px #0009; }
 #southsea-inset[hidden] { display: none; }
 #southsea-inset canvas { display: block; }
-#southsea-inset .ssi-title { position: absolute; right: 0; bottom: 0; line-height: 1; padding: 3px 5px 3px 6px; font: 700 11px/1 "Noto Serif SC", serif; color: #f3e7c4; background: rgba(10, 20, 32, 0.88); border-top: 1px solid #c9a45c; border-left: 1px solid #c9a45c; letter-spacing: 1px; }
+#southsea-inset .ssi-title { position: absolute; right: 0; bottom: 0; line-height: 1; padding: 3px 5px 3px 6px; font: 700 11px/1 "Noto Serif SC", Georgia, "Palatino Linotype", serif; color: #f3e7c4; background: rgba(10, 20, 32, 0.88); border-top: 1px solid #c9a45c; border-left: 1px solid #c9a45c; letter-spacing: 1px; }
 #southsea-inset:hover, #southsea-inset:focus-visible { border-color: #ffe08a; outline: none; }
 @media (max-width: 700px) {
   #southsea-inset { width: 96px; align-self: flex-end; margin-right: 8px; }

@@ -2,8 +2,13 @@
 // 顶栏「顾问」按钮 → 左侧抽屉（手机上为底部抽屉）：顾问头像 + 该顾问的洞见卡片；
 // 卡片上的按钮切换视角 / 飞到地点；涉及胡焕庸线的洞见会在地图上画出这条线。
 import { project } from './proj.js';
+import { t, pn, isZh } from './i18n.js';
+// 顾问简报的正文（标题、段落、座右铭、方法说明、分辨率提示）是 pipeline/85-advisors.mjs 生成的数据，保留原文；
+// 这里只翻译界面文字和短标签（顾问名、主管领域、字段名、来源名）
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const KIND = { ranking: '排名', outlier: '异类', correlation: '相关', contrast: '对比', regional: '东西' };
+const KIND = { ranking: t('排名'), outlier: t('异类'), correlation: t('相关'), contrast: t('对比'), regional: t('东西') };
+// 顾问座位下的短名：中文去掉「顾问」二字，其他语言用完整译名
+const seatName = (n) => (isZh ? String(n ?? '').replace('顾问', '') : t(n));
 const LS_KEY = 'chinaciv.advisors.current';
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 隐私模式 */ } };
@@ -14,11 +19,11 @@ export async function install(app) {
   APP = app;
   const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'css/advisors.css'; document.head.appendChild(link);
   if (!app.store.has('advisors')) { console.warn('advisors: 图层 advisors 未打包（运行 node pipeline/85-advisors.mjs && node pipeline/90-bundle.mjs）'); return; }
-  const btn = app.topButtons('顾问', '九位顾问的数据简报', () => toggle());
+  const btn = app.topButtons('顾问', t('九位顾问的数据简报'), () => toggle());
   btn.classList.add('adv-topbtn');
-  btn.innerHTML = '<span class="adv-topicon" aria-hidden="true">♛</span><span class="adv-toplabel">顾问</span>';
+  btn.innerHTML = `<span class="adv-topicon" aria-hidden="true">♛</span><span class="adv-toplabel">${esc(t('顾问'))}</span>`;
   EL = document.createElement('aside');
-  EL.id = 'advisors'; EL.className = 'hidden'; EL.setAttribute('aria-label', '顾问');
+  EL.id = 'advisors'; EL.className = 'hidden'; EL.setAttribute('aria-label', t('顾问'));
   document.getElementById('app').appendChild(EL);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !EL.classList.contains('hidden')) close(); });
   app.openAdvisors = (id) => open(id); // 供其他模块调用（可选）
@@ -33,10 +38,10 @@ async function load() {
 }
 async function toggle() { if (EL.classList.contains('hidden')) await open(); else close(); }
 function sync() { document.body.classList.toggle('adv-open', !EL.classList.contains('hidden') && !EL.classList.contains('min')); }
-function setMin(v) { EL.classList.toggle('min', v); const b = EL.querySelector('.adv-min'); if (b) { b.textContent = v ? '▴' : '▾'; b.setAttribute('aria-label', v ? '展开' : '收起'); } sync(); }
+function setMin(v) { EL.classList.toggle('min', v); const b = EL.querySelector('.adv-min'); if (b) { b.textContent = v ? '▴' : '▾'; b.setAttribute('aria-label', v ? t('展开') : t('收起')); } sync(); }
 async function open(id) {
   EL.classList.remove('hidden', 'min'); sync(); APP.claimDrawer?.('advisors', close);
-  if (!DATA) { EL.innerHTML = '<div class="adv-loading">顾问们正在整理简报…</div>'; try { await load(); } catch (e) { EL.innerHTML = `<div class="adv-loading">载入失败：${esc(e.message)}</div>`; return; } }
+  if (!DATA) { EL.innerHTML = `<div class="adv-loading">${esc(t('顾问们正在整理简报…'))}</div>`; try { await load(); } catch (e) { EL.innerHTML = `<div class="adv-loading">${esc(t('载入失败：{msg}', { msg: e.message }))}</div>`; return; } }
   current = id || current || lsGet(LS_KEY) || DATA.advisors[0]?.id;
   if (!DATA.byAdvisor.has(current)) current = DATA.advisors[0]?.id;
   render();
@@ -52,18 +57,18 @@ function render() {
   const list = DATA.byAdvisor.get(current) || [];
   EL.innerHTML = `
     <div class="adv-head">
-      <div class="adv-title">顾问团 <small>${DATA.insights.length} 条数据简报</small></div>
-      <button class="adv-min" title="收起 / 展开" aria-label="收起">▾</button>
-      <button class="adv-close" title="关闭" aria-label="关闭">×</button>
+      <div class="adv-title">${esc(t('顾问团'))} <small>${esc(t('{n} 条数据简报', { n: DATA.insights.length }))}</small></div>
+      <button class="adv-min" title="${esc(t('收起 / 展开'))}" aria-label="${esc(t('收起'))}">▾</button>
+      <button class="adv-close" title="${esc(t('关闭'))}" aria-label="${esc(t('关闭'))}">×</button>
     </div>
     <div class="adv-council" role="tablist">
-      ${DATA.advisors.map((x) => `<button class="adv-seat${x.id === current ? ' on' : ''}" data-id="${esc(x.id)}" role="tab" aria-selected="${x.id === current}" title="${esc(x.name)}">${portrait(x)}<span class="adv-seatname">${esc(x.name.replace('顾问', ''))}</span></button>`).join('')}
+      ${DATA.advisors.map((x) => `<button class="adv-seat${x.id === current ? ' on' : ''}" data-id="${esc(x.id)}" role="tab" aria-selected="${x.id === current}" title="${esc(t(x.name))}">${portrait(x)}<span class="adv-seatname">${esc(seatName(x.name))}</span></button>`).join('')}
       ${(APP.councilExtras || []).map((x, k) => `<button class="adv-seat adv-extra" data-extra="${k}" title="${esc(x.title)}">${portrait({ color: '#8a6d34', icon: x.icon })}<span class="adv-seatname">${esc(x.label)}</span></button>`).join('')}
     </div>
     <div class="adv-body">
       <div class="adv-hero" style="--ac:${esc(a.color)}">
         ${portrait(a, 'lg')}
-        <div><div class="adv-name">${esc(a.name)}</div><div class="adv-motto">「${esc(a.motto)}」</div><div class="adv-domain">主管：${esc(a.domain)} · ${list.length} 条简报</div></div>
+        <div><div class="adv-name">${esc(t(a.name))}</div><div class="adv-motto">「${esc(a.motto)}」</div><div class="adv-domain">${esc(t('主管：{d}', { d: t(a.domain) }))} · ${esc(t('{n} 条简报', { n: list.length }))}</div></div>
       </div>
       ${list.map(card).join('')}
       <p class="adv-method">${esc(DATA.method)}</p>
@@ -80,21 +85,21 @@ function card(x) {
   const place = x.action?.place;
   const pname = place ? placeName(place) : '';
   const btns = [];
-  if (lens) btns.push(`<button class="adv-btn" data-act="lens" data-ins="${esc(x.id)}" title="${esc(lens.lens.desc || '')}">◈ 视角：${esc(lens.label)}</button>`);
-  if (pname) btns.push(`<button class="adv-btn" data-act="place" data-ins="${esc(x.id)}">➤ 飞往${esc(pname)}</button>`);
-  if (lens && pname) btns.push(`<button class="adv-btn gold" data-act="both" data-ins="${esc(x.id)}">两者都看</button>`);
-  if (x.kind === 'regional' && !lens) btns.push(`<button class="adv-btn" data-act="hu" data-ins="${esc(x.id)}">显示胡焕庸线</button>`);
-  const stat = x.stats && x.stats.r != null ? `<span class="adv-r" title="Pearson 相关系数 / 样本数">r = ${x.stats.r >= 0 ? '+' : '−'}${Math.abs(x.stats.r).toFixed(2)} · n = ${x.stats.n}</span>` : '';
-  const evid = (x.evidence || []).map((e) => `<code title="${esc(`${e.layer}.${e.level}.${e.field}`)}">${esc(e.label)}</code>`).join(' ');
+  if (lens) btns.push(`<button class="adv-btn" data-act="lens" data-ins="${esc(x.id)}" title="${esc(lens.lens.desc || '')}">◈ ${esc(t('视角：{label}', { label: lens.label }))}</button>`);
+  if (pname) btns.push(`<button class="adv-btn" data-act="place" data-ins="${esc(x.id)}">➤ ${esc(t('飞往{name}', { name: pn(pname) }))}</button>`);
+  if (lens && pname) btns.push(`<button class="adv-btn gold" data-act="both" data-ins="${esc(x.id)}">${esc(t('两者都看'))}</button>`);
+  if (x.kind === 'regional' && !lens) btns.push(`<button class="adv-btn" data-act="hu" data-ins="${esc(x.id)}">${esc(t('显示胡焕庸线'))}</button>`);
+  const stat = x.stats && x.stats.r != null ? `<span class="adv-r" title="${esc(t('Pearson 相关系数 / 样本数'))}">r = ${x.stats.r >= 0 ? '+' : '−'}${Math.abs(x.stats.r).toFixed(2)} · n = ${x.stats.n}</span>` : '';
+  const evid = (x.evidence || []).map((e) => `<code title="${esc(`${e.layer}.${e.level}.${e.field}`)}">${esc(t(e.label))}</code>`).join(' ');
   return `<article class="adv-card k-${esc(x.kind)}">
     <div class="adv-card-top"><span class="adv-kind">${esc(KIND[x.kind] || x.kind)}</span>${stat}</div>
     <h4>${esc(x.title)}</h4>
     <p>${esc(x.text)}</p>
     ${btns.length ? `<div class="adv-actions">${btns.join('')}</div>` : ''}
-    <details class="adv-ev"><summary>依据与口径</summary>
+    <details class="adv-ev"><summary>${esc(t('依据与口径'))}</summary>
       ${x.resolution ? `<div class="adv-res">⚠ ${esc(x.resolution)}</div>` : ''}
-      <div class="adv-fields">字段：${evid}</div>
-      ${x.sources?.length ? `<div class="adv-src">来源：${esc(x.sources.join('、'))}</div>` : ''}
+      <div class="adv-fields">${t('字段：{list}', { list: evid })}</div>
+      ${x.sources?.length ? `<div class="adv-src">${esc(t('来源：{list}', { list: x.sources.map((s) => t(s)).join(t('、')) }))}</div>` : ''}
     </details>
   </article>`;
 }
@@ -149,11 +154,12 @@ function huOverlay() {
       ctx.lineCap = 'round';
       ctx.strokeStyle = 'rgba(11,20,32,0.85)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       ctx.strokeStyle = '#f5d27a'; ctx.lineWidth = 2.2; ctx.setLineDash([10, 6]); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
-      const t = 0.62, mx = x0 + (x1 - x0) * t, my = y0 + (y1 - y0) * t;
+      const k = 0.62, mx = x0 + (x1 - x0) * k, my = y0 + (y1 - y0) * k;
+      const label = t('胡焕庸线（黑河—腾冲）');
       ctx.save(); ctx.translate(mx, my); ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
-      ctx.font = '600 13px "Noto Serif SC","Songti SC",serif'; ctx.textAlign = 'center';
-      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,20,32,0.9)'; ctx.strokeText('胡焕庸线（黑河—腾冲）', 0, -8);
-      ctx.fillStyle = '#f5d27a'; ctx.fillText('胡焕庸线（黑河—腾冲）', 0, -8);
+      ctx.font = '600 13px "Noto Serif SC",Georgia,"Palatino Linotype","Songti SC",serif'; ctx.textAlign = 'center';
+      ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,20,32,0.9)'; ctx.strokeText(label, 0, -8);
+      ctx.fillStyle = '#f5d27a'; ctx.fillText(label, 0, -8);
       ctx.restore();
     },
   };

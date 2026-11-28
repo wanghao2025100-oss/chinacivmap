@@ -1,4 +1,6 @@
 import { noFaith } from './prefs.js';
+import { t, pn, dn, bigNum, isZh, CJK, LOCALE } from './i18n.js';
+import { fmt } from './scales.js';
 // 省视图（对应原作的 state view）：点省内任意非城市格、搜索省名、或调用 app.openProvince(adcode) 打开。
 // 地图：省外变暗（复用 map.highlight，画进离屏缓存，平移不重画），省界发光 + 行进虚线（约 4 s 后静止）。
 // 右侧面板（手机为 55vh 底部抽屉）：头部（省/自治区/直辖市、省会）、人口/GDP/人均 GDP/收入卡片（年份 + 来源）、
@@ -36,31 +38,36 @@ const DIR_EDGE = [[0, 1], [5, 0], [4, 5], [3, 4], [2, 3], [1, 2]];
 const PULSE_MS = 2 * Math.PI * 420 * 1.5; // 约 1.5 个周期后静止
 
 const YIELDS = [
-  ['food', '食物', '🌾', '#8fc95a'], ['production', '生产力', '⚙️', '#e0894a'], ['gold', '金币', '🪙', '#ecd08e'],
-  ['science', '科技', '🔬', '#6ab8e6'], ['culture', '文化', '🎭', '#c48ae0'], ['faith', '信仰', '🛐', '#e8d9a8'],
+  ['food', t('食物'), '🌾', '#8fc95a'], ['production', t('生产力'), '⚙️', '#e0894a'], ['gold', t('金币'), '🪙', '#ecd08e'],
+  ['science', t('科技'), '🔬', '#6ab8e6'], ['culture', t('文化'), '🎭', '#c48ae0'], ['faith', t('信仰'), '🛐', '#e8d9a8'],
 ];
 const DISTRICT = {
   government: '🏛️', campus: '🎓', industrial: '🏭', commercial: '💰', harbor: '⚓', theater: '🎭',
   holySite: '🛕', aerodrome: '✈️', dam: '💧', entertainment: '🎡', neighborhood: '🏘️',
 };
-const WONDER_KIND = { heritage: ['🏯', '世界文化遗产'], natural: ['🏞️', '世界自然遗产'], park: ['🎫', '景区 / 博物馆'], university: ['🎓', '高校'], science: ['🔭', '大科学装置'], religious: ['🛕', '宗教建筑'], engineering: ['🌉', '工程'] };
-const RES_CLASS = { strategic: ['战略', '#e0604c'], luxury: ['奢侈', '#b07cd8'], bonus: ['加成', '#7ec46a'] };
+const WONDER_KIND = { heritage: ['🏯', t('世界文化遗产')], natural: ['🏞️', t('世界自然遗产')], park: ['🎫', t('景区 / 博物馆')], university: ['🎓', t('高校')], science: ['🔭', t('大科学装置')], religious: ['🛕', t('宗教建筑')], engineering: ['🌉', t('工程')] };
+const RES_CLASS = { strategic: [t('战略'), '#e0604c'], luxury: [t('奢侈'), '#b07cd8'], bonus: [t('加成'), '#7ec46a'] };
 const PALETTE = ['#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#4bacc6', '#d4a017', '#2e8b57', '#c71585', '#6a7fdb', '#a0522d', '#5f9ea0'];
 const COVER = [ // terrain.province 字段（ESA WorldCover 2021）
-  ['forestFrac', '林地', '#3f7a3a'], ['cropFrac', '耕地', '#d6c25a'], ['grassFrac', '草地', '#93b85a'], ['shrubFrac', '灌丛', '#7f8f4a'],
-  ['bareFrac', '裸地 / 荒漠', '#d8c08a'], ['snowFrac', '冰雪', '#e8eef2'], ['builtFrac', '建成区', '#c0504d'], ['waterFrac', '内陆水体', '#3b7fb0'], ['wetlandFrac', '湿地', '#4d7f73'],
+  ['forestFrac', t('林地'), '#3f7a3a'], ['cropFrac', t('耕地'), '#d6c25a'], ['grassFrac', t('草地'), '#93b85a'], ['shrubFrac', t('灌丛'), '#7f8f4a'],
+  ['bareFrac', t('裸地 / 荒漠'), '#d8c08a'], ['snowFrac', t('冰雪'), '#e8eef2'], ['builtFrac', t('建成区'), '#c0504d'], ['waterFrac', t('内陆水体'), '#3b7fb0'], ['wetlandFrac', t('湿地'), '#4d7f73'],
 ];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = (x, d = 0) => (x == null || !isFinite(x) ? '—' : Number(x).toLocaleString('zh-CN', { maximumFractionDigits: d, minimumFractionDigits: 0 }));
+const num = (x, d = 0) => (x == null || !isFinite(x) ? '—' : Number(x).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: 0 }));
 const isPhone = () => window.matchMedia('(max-width: 720px)').matches;
-function popShort(v) { if (v == null) return '—'; if (v >= 1e8) return num(v / 1e8, 2) + '亿'; if (v >= 1e4) return num(v / 1e4, v >= 1e6 ? 0 : 1) + '万'; return num(v); }
-function gdpFmt(v) { if (v == null) return '—'; return v >= 1e4 ? num(v / 1e4, 2) + ' 万亿元' : num(v, 0) + ' 亿元'; }
+function popShort(v) { if (v == null) return '—'; if (!isZh) return bigNum(v).s; if (v >= 1e8) return num(v / 1e8, 2) + '亿'; if (v >= 1e4) return num(v / 1e4, v >= 1e6 ? 0 : 1) + '万'; return num(v); }
+function gdpFmt(v) { if (v == null) return '—'; if (!isZh) return fmt(v * 1e8, '元'); return v >= 1e4 ? num(v / 1e4, 2) + ' 万亿元' : num(v, 0) + ' 亿元'; }
 // 金币格显示真实 GDP（亿元 → 万亿元），不让「1.1万」点数被读成金额
-function gdpYuan(v) { return v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿元' : num(v, 0) + ' 亿元'; }
+function gdpYuan(v) { if (!isZh) return fmt(v * 1e8, '元'); return v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿元' : num(v, 0) + ' 亿元'; }
+// 人数（带「人」）：简体中文「1.23亿人」，其他语言按 fmt 换算
+function popPeople(v) { return isZh ? popShort(v) + '人' : fmt(v, '人'); }
 function yfmt(v) { return v == null ? '—' : v >= 10 ? num(v, 0) : num(v, 1); }
 function pctFmt(s) { if (s == null) return '—'; const p = s * 100; return (p >= 10 ? p.toFixed(1) : p >= 1 ? p.toFixed(1) : p >= 0.1 ? p.toFixed(2) : p > 0 ? '<0.1' : '0') + '%'; }
 function shortName(n) { return String(n || '').replace(/(壮族|回族|维吾尔)?自治区$|特别行政区$|省$|市$/, ''); }
+// 省级类别 / 省会类别的显示名（kindOf、capitalOf 返回的中文仍用于判断）
+const KIND_LABEL = { 直辖市: t('直辖市'), 特别行政区: t('特别行政区'), 自治区: t('自治区'), 省: t('省'), 省会: t('省会'), 首府: t('首府'), 特区: t('特区') };
+const kl = (k) => KIND_LABEL[k] ?? t(k);
 function kindOf(ad, name) {
   if (MUNI.has(ad)) return '直辖市';
   if (/特别行政区$/.test(name)) return '特别行政区';
@@ -90,7 +97,7 @@ function median(getV) {
 }
 function layerSrc(id) {
   const m = store.meta(id); if (!m) return '';
-  return m.sources.map((s) => s.publisher || s.name).filter((v, k, a) => a.indexOf(v) === k).slice(0, 2).join('、');
+  return m.sources.map((s) => s.publisher || s.name).filter((v, k, a) => a.indexOf(v) === k).slice(0, 2).map(dn).join(CJK ? '、' : ', ');
 }
 function capitalOf(ad) {
   if (MUNI.has(ad)) return { name: store.provName(ad), kind: '直辖市' };
@@ -225,7 +232,7 @@ function flyToProvince(ad) {
 export async function openProvince(ad, opts = {}) {
   ad = +ad;
   const p = byProv.get(ad); if (!p) return;
-  app.announce?.(`已打开省份：${p.name}`);
+  app.announce?.(t('已打开省份：{name}', { name: pn(p.name) }));
   const same = cur === ad;
   cur = ad; curHex = opts.hex ?? (same ? curHex : -1);
   setTop();
@@ -266,21 +273,21 @@ function sec(icon, title, inner, extra = '') { return `<section class="pv-sec"><
 function medal(r, label) {
   if (!r) return `<div class="pv-medal-w"><div class="pv-medal none">—</div><span>${esc(label)}</span></div>`;
   const cls = r.k <= 3 ? 'gold' : r.k <= 10 ? 'silver' : 'bronze';
-  return `<div class="pv-medal-w" title="${esc(label)}：第 ${r.k} / ${r.of}"><div class="pv-medal ${cls}">${r.k}</div><span>${esc(label)}</span></div>`;
+  return `<div class="pv-medal-w" title="${esc(t('{label}：第 {k} / {of}', { label, k: r.k, of: r.of }))}"><div class="pv-medal ${cls}">${r.k}</div><span>${esc(label)}</span></div>`;
 }
 function popBest(ad) {
-  for (const [k, y] of [['population.pop2025', '2025 年末'], ['population.pop2024', '2024 年末']]) { const v = TV(k, ad); if (v != null) return { v, year: y, col: k }; }
-  const l = TV('population.popLatest', ad); if (l != null) return { v: l, year: '最新年末', col: 'population.popLatest' };
-  const c = TV('census.pop', ad); if (c != null) return { v: c, year: '2020 七普', col: 'census.pop' };
+  for (const [k, y] of [['population.pop2025', t('2025 年末')], ['population.pop2024', t('2024 年末')]]) { const v = TV(k, ad); if (v != null) return { v, year: y, col: k }; }
+  const l = TV('population.popLatest', ad); if (l != null) return { v: l, year: t('最新年末'), col: 'population.popLatest' };
+  const c = TV('census.pop', ad); if (c != null) return { v: c, year: t('2020 七普'), col: 'census.pop' };
   return null;
 }
 function colSrc(col) {
   const c = T(col); if (!c) return '';
   const lay = c.layer || col.split('.')[0];
-  if (col === 'population.popLatest') return '维基百科省级条目信息框（多引自 2024/2025 年统计公报；逐省年份未随网页数据打包）';
+  if (col === 'population.popLatest') return t('维基百科省级条目信息框（多引自 2024/2025 年统计公报；逐省年份未随网页数据打包）');
   let d = (c.desc || '').trim();
   if (/^同上/.test(d) && col === 'population.pop2025') d = (T('population.pop2024')?.desc || '').replace(/，万人取整$/, '') + d.replace(/^同上/, '');
-  return d ? d : `${store.meta(lay)?.title?.replace(/（.*$/, '') || lay} 图层省级表（本列未单独注明出处，见方法说明）`;
+  return d ? t(d) : t('{layer} 图层省级表（本列未单独注明出处，见方法说明）', { layer: t(store.meta(lay)?.title?.replace(/（.*$/, '') || lay) });
 }
 
 function render(tableFailed = false) {
@@ -297,20 +304,24 @@ function render(tableFailed = false) {
   const loading = !table && !tableFailed;
 
   const head = `<header class="pv-head">
-    <div class="pv-kicker">省视图 · ${esc(kind)}</div>
-    <div class="pv-crest" aria-hidden="true"><span>${esc(shortName(p.name).slice(0, 2))}</span></div>
-    <div class="pv-tt"><h2>${esc(p.name)}</h2>
-      <div class="pv-subt">代码 ${ad}${cap ? ` · ${cap.kind === '直辖市' ? '直辖市' : `${esc(cap.kind)} <a href="#" class="pv-link" data-pv-city="${cap.ad}">★ ${esc(cap.name)}</a>`}` : loading ? ' · 省会载入中…' : ''}</div>
-      ${pop ? `<div class="pv-popline" title="${esc(colSrc(pop.col))}"><b>${popShort(pop.v)}人</b> <small>${esc(pop.year)}</small>${growth != null ? ` · <span class="${growth >= 0 ? 'up' : 'down'}" title="六普→七普常住人口变化">${growth >= 0 ? '▲' : '▼'}${num(Math.abs(growth), 1)}% <small>2010→2020</small></span>` : ''}</div>` : ''}
+    <div class="pv-kicker">${esc(t('省视图 · {kind}', { kind: kl(kind) }))}</div>
+    <div class="pv-crest" aria-hidden="true"><span>${esc(CJK ? dn(shortName(p.name).slice(0, 2)) : pn(p.name).slice(0, 2))}</span></div>
+    <div class="pv-tt"><h2>${esc(pn(p.name))}</h2>
+      <div class="pv-subt">${t('代码 {ad}', { ad })}${cap ? ` · ${cap.kind === '直辖市' ? t('直辖市') : `${esc(kl(cap.kind))} <a href="#" class="pv-link" data-pv-city="${cap.ad}">★ ${esc(pn(cap.name))}</a>`}` : loading ? ' · ' + t('省会载入中…') : ''}</div>
+      ${pop ? `<div class="pv-popline" title="${esc(colSrc(pop.col))}"><b>${popPeople(pop.v)}</b> <small>${esc(pop.year)}</small>${growth != null ? ` · <span class="${growth >= 0 ? 'up' : 'down'}" title="${t('六普→七普常住人口变化')}">${growth >= 0 ? '▲' : '▼'}${num(Math.abs(growth), 1)}% <small>2010→2020</small></span>` : ''}</div>` : ''}
     </div></header>`;
 
   let body = '';
-  if (ns) body += `<div class="pv-note warn">⚠ ${esc(p.name)}暂无可比统计数据：人口、GDP、产出、排名在本图中没有可比数据，显示为「—」（不是零）。下面只列不依赖大陆统计的格数据（资源、地形）。</div>`;
+  if (ns) body += `<div class="pv-note warn">⚠ ${t('{name}暂无可比统计数据：人口、GDP、产出、排名在本图中没有可比数据，显示为「—」（不是零）。下面只列不依赖大陆统计的格数据（资源、地形）。', { name: esc(pn(p.name)) })}</div>`;
   // 宗教内容隐藏时，「最突出」不取信仰，改取其余五项中人均倍数最高的一项
   let summary = p.summary, strongest = p.strongest;
   if (!noFaith('faith') && strongest === 'faith' && p.perCapitaVsNational) {
     const best = YIELDS.filter(([k]) => k !== 'faith' && p.perCapitaVsNational[k] != null).sort((a, b) => p.perCapitaVsNational[b[0]] - p.perCapitaVsNational[a[0]])[0];
-    if (best) { strongest = best[0]; summary = `最突出：${best[1]}（人均约为全国的 ${+p.perCapitaVsNational[best[0]].toPrecision(2)} 倍）`; }
+    if (best) { strongest = best[0]; summary = t('最突出：{y}（人均约为全国的 {x} 倍）', { y: best[1], x: +p.perCapitaVsNational[best[0]].toPrecision(2) }); }
+  } else if (!isZh && summary) {
+    // civ.json 的 summary 是现成中文句子：能按「最突出」重组就用整句译文，否则原文交给 t()
+    const y = YIELDS.find(([k]) => k === strongest), x = p.perCapitaVsNational?.[strongest];
+    summary = y && x != null ? t('最突出：{y}（人均约为全国的 {x} 倍）', { y: y[1], x: +(+x).toPrecision(2) }) : t(summary);
   }
   if (summary && !ns) body += `<div class="pv-summary">${esc(summary)}</div>`;
 
@@ -318,28 +329,28 @@ function render(tableFailed = false) {
   if (curHex >= 0) {
     const c = store.countyOfHex(curHex);
     const CL = app.mods?.civlenses || {};
-    const t = civ.hex.terrain?.[curHex], rel = civ.hex.relief?.[curHex], ft = civ.hex.feature?.[curHex];
-    const tn = [CL.TERRAIN?.[t]?.[0] || '', rel && rel !== 'flat' ? CL.RELIEF?.[rel] || '' : '', ft && ft !== 'none' ? CL.FEATURE?.[ft] || '' : ''].filter(Boolean).join(' · ');
-    if (c) body += `<div class="pv-hexrow"><span>📍 本格 <b>${esc(c.name)}</b>${store.cityName(c.city) && store.cityName(c.city) !== c.name ? ` · ${esc(store.cityName(c.city))}` : ''}${tn ? ` · ${esc(tn)}` : ''}</span><button class="pv-btn sm" data-pv-hex="${curHex}">本格详情 ›</button></div>`;
+    const tr = civ.hex.terrain?.[curHex], rel = civ.hex.relief?.[curHex], ft = civ.hex.feature?.[curHex];
+    const tn = [CL.TERRAIN?.[tr]?.[0] || '', rel && rel !== 'flat' ? CL.RELIEF?.[rel] || '' : '', ft && ft !== 'none' ? CL.FEATURE?.[ft] || '' : ''].filter(Boolean).map((x) => t(x)).join(' · ');
+    if (c) body += `<div class="pv-hexrow"><span>📍 ${t('本格')} <b>${esc(pn(c.name))}</b>${store.cityName(c.city) && store.cityName(c.city) !== c.name ? ` · ${esc(pn(store.cityName(c.city)))}` : ''}${tn ? ` · ${esc(tn)}` : ''}</span><button class="pv-btn sm" data-pv-hex="${curHex}">${t('本格详情 ›')}</button></div>`;
   }
 
   // 统计卡片
   if (!ns) {
-    if (loading) body += `<div class="pv-note">正在载入省级统计表…</div>`;
-    else if (!table) body += `<div class="pv-note warn">省级统计表载入失败（网络错误）。<button class="pv-btn sm" data-pv-retry>重试</button></div>`;
+    if (loading) body += `<div class="pv-note">${t('正在载入省级统计表…')}</div>`;
+    else if (!table) body += `<div class="pv-note warn">${t('省级统计表载入失败（网络错误）。')}<button class="pv-btn sm" data-pv-retry>${t('重试')}</button></div>`;
     else {
-      const card = (label, val, year, src, extra = '') => `<div class="pv-card"${src ? ` title="来源：${esc(src)}"` : ''}><div class="pv-card-l">${esc(label)}${src ? ' <i class="pv-src-i">ⓘ</i>' : ''}</div><div class="pv-card-v">${val}</div><div class="pv-card-y">${esc(year)}${extra}</div></div>`;
+      const card = (label, val, year, src, extra = '') => `<div class="pv-card"${src ? ` title="${esc(t('来源：{src}', { src }))}"` : ''}><div class="pv-card-l">${esc(label)}${src ? ' <i class="pv-src-i">ⓘ</i>' : ''}</div><div class="pv-card-v">${val}</div><div class="pv-card-y">${esc(year)}${extra}</div></div>`;
       body += `<div class="pv-cards">
-        ${card('人口', pop ? popShort(pop.v) + '人' : '—', pop ? pop.year : '无数据', pop ? colSrc(pop.col) : '', pop2020 != null && pop?.col !== 'census.pop' ? ` · 七普 ${popShort(pop2020)}` : '')}
+        ${card(t('人口'), pop ? popPeople(pop.v) : '—', pop ? pop.year : t('无数据'), pop ? colSrc(pop.col) : '', pop2020 != null && pop?.col !== 'census.pop' ? ' · ' + esc(t('七普 {v}', { v: popShort(pop2020) })) : '')}
         ${card('GDP', gdpFmt(gdp), gdpY, colSrc('economy.gdp' + gdpY))}
-        ${card('人均 GDP', gpc != null ? num(gpc) + ' 元' : '—', gpcY, colSrc('economy.gdpPerCapita' + gpcY))}
-        ${card('居民人均可支配收入', inc != null ? num(inc) + ' 元' : '—', incY, colSrc('livelihood.income' + incY))}
+        ${card(t('人均 GDP'), gpc != null ? t('{v} 元', { v: num(gpc) }) : '—', gpcY, colSrc('economy.gdpPerCapita' + gpcY))}
+        ${card(t('居民人均可支配收入'), inc != null ? t('{v} 元', { v: num(inc) }) : '—', incY, colSrc('livelihood.income' + incY))}
       </div>`;
       if (false) body += `<div class="pv-growth ${growth >= 0 ? 'up' : 'down'}">${growth >= 0 ? '▲' : '▼'} ${num(Math.abs(growth), 1)}% <span>2010→2020 常住人口（六普→七普）</span></div>`;
       const rPop = rankOf((a) => TV('population.pop2025', a) ?? TV('census.pop', a), ad), rG = rankOf((a) => TV('economy.gdp2025', a) ?? TV('economy.gdp2024', a), ad);
       const rPc = rankOf((a) => TV('economy.gdpPerCapita2025', a) ?? TV('economy.gdpPerCapita2024', a), ad), rI = rankOf((a) => TV('livelihood.income2025', a) ?? TV('livelihood.income2024', a), ad);
-      body += `<div class="pv-medals">${medal(rPop, '人口（2025）')}${medal(rG, 'GDP')}${medal(rPc, '人均 GDP')}${medal(rI, '收入')}</div>
-        <div class="pv-tiny">在大陆 31 个省级单位中排名（1 = 最大）；金 ≤ 3，银 ≤ 10，铜其余。人口排名用 2025 年末常住人口。</div>`;
+      body += `<div class="pv-medals">${medal(rPop, t('人口（2025）'))}${medal(rG, 'GDP')}${medal(rPc, t('人均 GDP'))}${medal(rI, t('收入'))}</div>
+        <div class="pv-tiny">${t('在大陆 31 个省级单位中排名（1 = 最大）；金 ≤ 3，银 ≤ 10，铜其余。人口排名用 2025 年末常住人口。')}</div>`;
     }
   }
 
@@ -349,22 +360,22 @@ function render(tableFailed = false) {
     const tiles = YIELDS.filter(([k]) => noFaith(k)).map(([k, l, ic, col]) => {
       const v = p.yields?.[k], sh = p.share?.[k], pc = p.perCapitaVsNational?.[k];
       const r = rankOf((a) => byProv.get(a)?.yields?.[k], ad);
-      return `<div class="pv-y${strongest === k ? ' best' : ''}" style="--yc:${col}" title="${esc(l)}：${esc(pm[k] || '')}"><span class="pv-y-ic">${ic}</span><b>${k === 'gold' && p.gdp?.value != null ? esc(gdpYuan(p.gdp.value)) : yfmt(v) + '<small class="pv-y-u"> 点</small>'}</b><span class="pv-y-l">${l}${k === 'gold' && p.gdp?.value != null ? ` <small>${yfmt(v)} 点</small>` : ''}</span>
+      return `<div class="pv-y${strongest === k ? ' best' : ''}" style="--yc:${col}" title="${esc(t('{label}：{desc}', { label: l, desc: t(pm[k] || '') }))}"><span class="pv-y-ic">${ic}</span><b>${k === 'gold' && p.gdp?.value != null ? esc(gdpYuan(p.gdp.value)) : yfmt(v) + `<small class="pv-y-u"> ${t('点')}</small>`}</b><span class="pv-y-l">${l}${k === 'gold' && p.gdp?.value != null ? ` <small>${t('{v} 点', { v: yfmt(v) })}</small>` : ''}</span>
         <span class="pv-y-bar"><i style="width:${Math.min(100, (sh || 0) / 0.15 * 100).toFixed(1)}%"></i></span>
-        <span class="pv-y-s">全国 ${pctFmt(sh)}</span>${pc != null ? `<span class="pv-chip ${pc >= 1.25 ? 'hi' : pc <= 0.75 ? 'lo' : ''}" title="人均产出 ÷ 全国人均">人均×${pc >= 10 ? Math.round(pc) : (+pc).toPrecision(2)}</span>` : ''}${r ? `<span class="pv-y-r">第 ${r.k} / ${r.of}</span>` : ''}</div>`;
+        <span class="pv-y-s">${t('全国 {p}', { p: pctFmt(sh) })}</span>${pc != null ? `<span class="pv-chip ${pc >= 1.25 ? 'hi' : pc <= 0.75 ? 'lo' : ''}" title="${t('人均产出 ÷ 全国人均')}">${t('人均×{x}', { x: pc >= 10 ? Math.round(pc) : (+pc).toPrecision(2) })}</span>` : ''}${r ? `<span class="pv-y-r">${t('第 {k} / {of}', { k: r.k, of: r.of })}</span>` : ''}</div>`;
     }).join('');
-    body += sec('⬡', '产出 · 全国排名', `<div class="pv-yields">${tiles}</div><div class="pv-tiny">金币格显示 2025 年 GDP 真实金额；其余为产出点（积分，全国大陆每项合计 100,000 点，不是金额或实物量）；份额条满格 = 15%。${esc(pm.gold || '')}。</div>`);
+    body += sec('⬡', t('产出 · 全国排名'), `<div class="pv-yields">${tiles}</div><div class="pv-tiny">${t('金币格显示 2025 年 GDP 真实金额；其余为产出点（积分，全国大陆每项合计 100,000 点，不是金额或实物量）；份额条满格 = 15%。{gold}。', { gold: esc(t(pm.gold || '')) })}</div>`);
   }
 
   // 民生
   if (!ns && table) {
     const rows = [
-      ['population.urbanRate2020', '城镇化率', (v) => num(v, 1) + '%', '2020', -1],
-      ['livelihood.lifeExp2019', '出生预期寿命', (v) => num(v, 1) + ' 岁', '2019', -1],
-      ['livelihood.doctorsPer1k2024', '每千人执业（助理）医师', (v) => num(v, 2) + ' 人', '2024', -1],
-      ['livelihood.housingAreaPerCap2020', '人均住房建筑面积', (v) => num(v, 1) + ' m²', '2020', -1],
-      ['livelihood.urbanRuralRatio2024', '城乡收入比', (v) => num(v, 2) + ' 倍', '2024', 1],
-      ['census.collegePer100k', '每 10 万人大学文化程度', (v) => num(v) + ' 人', '2020', -1],
+      ['population.urbanRate2020', t('城镇化率'), (v) => num(v, 1) + '%', '2020', -1],
+      ['livelihood.lifeExp2019', t('出生预期寿命'), (v) => t('{v} 岁', { v: num(v, 1) }), '2019', -1],
+      ['livelihood.doctorsPer1k2024', t('每千人执业（助理）医师'), (v) => t('{v} 人', { v: num(v, 2) }), '2024', -1],
+      ['livelihood.housingAreaPerCap2020', t('人均住房建筑面积'), (v) => num(v, 1) + ' m²', '2020', -1],
+      ['livelihood.urbanRuralRatio2024', t('城乡收入比'), (v) => t('{v} 倍', { v: num(v, 2) }), '2024', 1],
+      ['census.collegePer100k', t('每 10 万人大学文化程度'), (v) => t('{v} 人', { v: num(v) }), '2020', -1],
     ].map(([col, label, f, yr, dir]) => {
       // 有 2025 年公报值时优先用 2025（livelihood.*2025），否则保留 2024
       if (/2024$/.test(col) && TV(col.replace(/2024$/, '2025'), ad) != null) { col = col.replace(/2024$/, '2025'); yr = '2025'; }
@@ -372,11 +383,11 @@ function render(tableFailed = false) {
       const st = median((a) => TV(col, a)); const r = rankOf((a) => TV(col, a), ad, dir);
       const pos = st && st.max > st.min ? (v - st.min) / (st.max - st.min) : 0.5, mpos = st && st.max > st.min ? (st.med - st.min) / (st.max - st.min) : 0.5;
       const better = dir < 0 ? v >= st.med : v <= st.med;
-      return `<div class="pv-stat" title="${esc(T(col)?.label || label)}：${esc(colSrc(col))}"><div class="pv-stat-h"><span>${esc(label)} <small>${yr}</small></span><b>${f(v)}</b></div>
-        <div class="pv-meter ${better ? 'good' : 'bad'}"><i style="width:${(pos * 100).toFixed(1)}%"></i><em style="left:${(mpos * 100).toFixed(1)}%" title="31 省中位数 ${f(st.med)}"></em></div>
-        <div class="pv-stat-f"><span>中位省 ${f(st.med)}</span>${r ? `<span>第 ${r.k} / ${r.of}${dir > 0 ? '（低者为先）' : ''}</span>` : ''}</div></div>`;
+      return `<div class="pv-stat" title="${esc(t('{label}：{desc}', { label: T(col)?.label ? t(T(col).label) : label, desc: colSrc(col) }))}"><div class="pv-stat-h"><span>${esc(label)} <small>${yr}</small></span><b>${f(v)}</b></div>
+        <div class="pv-meter ${better ? 'good' : 'bad'}"><i style="width:${(pos * 100).toFixed(1)}%"></i><em style="left:${(mpos * 100).toFixed(1)}%" title="${esc(t('31 省中位数 {v}', { v: f(st.med) }))}"></em></div>
+        <div class="pv-stat-f"><span>${t('中位省 {v}', { v: f(st.med) })}</span>${r ? `<span>${t('第 {k} / {of}', { k: r.k, of: r.of })}${dir > 0 ? t('（低者为先）') : ''}</span>` : ''}</div></div>`;
     }).join('');
-    if (rows) body += sec('🏠', '民生', rows + '<div class="pv-tiny">刻度条：31 省最小值 → 最大值；竖线为中位省（由同一张表现算）。绿色＝优于中位省。</div>');
+    if (rows) body += sec('🏠', t('民生'), rows + `<div class="pv-tiny">${t('刻度条：31 省最小值 → 最大值；竖线为中位省（由同一张表现算）。绿色＝优于中位省。')}</div>`);
   }
 
   // 地级城市
@@ -386,42 +397,42 @@ function render(tableFailed = false) {
     const rows = cities.map((c) => {
       const d = [...(c.districts || [])].sort((a, b) => b.level - a.level || b.score - a.score)[0];
       const med = d ? DISTRICT[d.type] || '⬡' : '';
-      return `<button class="pv-city" data-pv-city="${c.adcode}" title="打开${esc(c.name)}城市视图">
+      return `<button class="pv-city" data-pv-city="${c.adcode}" title="${esc(t('打开{name}城市视图', { name: pn(c.name) }))}">
         <span class="pv-cap" style="--pc:${col}">${c.pop?.value != null ? popShort(c.pop.value) : '—'}</span>
-        <span class="pv-cn">${c.adcode === capAd ? '<i class="pv-star">★</i>' : ''}${esc(c.name)}${c.specialty ? `<small>${esc(c.specialty.title)}</small>` : ''}</span>
-        ${med ? `<span class="pv-med" title="${esc(d.label)}（${d.level} 级）">${med}</span>` : ''}
-        <span class="pv-cg">${c.gdp?.value != null ? `${c.gdp.method && !/^reported|official/.test(c.gdp.method) ? `≈${gdpFmt(+c.gdp.value.toPrecision(2))}<i class="pv-est" title="推算值（${esc(c.gdp.method)}），口径见城市视图">估</i>` : gdpFmt(c.gdp.value)}${c.gdp.year ? `<small>${c.gdp.year}</small>` : ''}` : '<small>无 GDP</small>'}</span><span class="pv-go">›</span></button>`;
+        <span class="pv-cn">${c.adcode === capAd ? '<i class="pv-star">★</i>' : ''}${esc(pn(c.name))}${c.specialty ? `<small>${esc(t(c.specialty.title))}</small>` : ''}</span>
+        ${med ? `<span class="pv-med" title="${esc(t('{label}（{n} 级）', { label: t(d.label), n: d.level }))}">${med}</span>` : ''}
+        <span class="pv-cg">${c.gdp?.value != null ? `${c.gdp.method && !/^reported|official/.test(c.gdp.method) ? `≈${gdpFmt(+c.gdp.value.toPrecision(2))}<i class="pv-est" title="${esc(t('推算值（{m}），口径见城市视图', { m: c.gdp.method }))}">${t('估')}</i>` : gdpFmt(c.gdp.value)}${c.gdp.year ? `<small>${c.gdp.year}</small>` : ''}` : `<small>${t('无 GDP')}</small>`}</span><span class="pv-go">›</span></button>`;
     }).join('');
     const yrs = [...new Set(cities.map((c) => c.pop?.year).filter(Boolean))].sort();
-    body += sec('🏙️', '地级城市', `<div class="pv-cities">${rows}</div><div class="pv-tiny">按常住人口排序；人口年份 ${yrs.length ? esc(yrs[0] + (yrs.length > 1 ? '–' + yrs[yrs.length - 1] : '')) : '—'}，GDP 年份见各行（推算值的口径见城市视图）。徽章＝最高级城区。</div>`, `${cities.length} 个`);
+    body += sec('🏙️', t('地级城市'), `<div class="pv-cities">${rows}</div><div class="pv-tiny">${t('按常住人口排序；人口年份 {y}，GDP 年份见各行（推算值的口径见城市视图）。徽章＝最高级城区。', { y: yrs.length ? esc(yrs[0] + (yrs.length > 1 ? '–' + yrs[yrs.length - 1] : '')) : '—' })}</div>`, esc(t('{n} 个', { n: cities.length })));
   }
 
   // 奇观
   const ws = (p.wonders || []).map((id) => wonderById.get(id)).filter(Boolean);
   if (ws.length) {
-    body += sec('🏆', '奇观', `<div class="pv-wonders">${ws.slice(0, 8).map((w) => {
+    body += sec('🏆', t('奇观'), `<div class="pv-wonders">${ws.slice(0, 8).map((w) => {
       const [ic, kn] = WONDER_KIND[w.kind] || ['★', w.kind];
-      const val = typeof w.value === 'number' ? num(w.value, w.value < 1 ? 3 : 0) + (w.unit && w.unit !== 'Share' ? ' ' + w.unit : '') : '';
-      return `<button class="pv-w" data-pv-fly="${Number.isInteger(w.hex) ? w.hex : ''}" title="${esc(w.rule || '')}"><span class="pv-w-ic">${ic}</span><span class="pv-w-n">${esc(w.name)}<small>${esc(kn)}${w.rank ? ` · 第 ${w.rank} 名` : ''}${w.metric && val ? ` · ${esc(w.metric)} ${esc(val)}` : ''}</small></span></button>`;
-    }).join('')}</div>${ws.length > 8 ? `<div class="pv-tiny">另有 ${ws.length - 8} 座</div>` : ''}<div class="pv-tiny">奇观按公开规则选出（悬停看规则），全国共 ${civ.wonders?.length || 0} 座。</div>`, `${ws.length} 座`);
+      const val = typeof w.value === 'number' ? num(w.value, w.value < 1 ? 3 : 0) + (w.unit && w.unit !== 'Share' ? ' ' + t(w.unit) : '') : '';
+      return `<button class="pv-w" data-pv-fly="${Number.isInteger(w.hex) ? w.hex : ''}" title="${esc(t(w.rule || ''))}"><span class="pv-w-ic">${ic}</span><span class="pv-w-n">${esc(dn(w.name))}<small>${esc(kn)}${w.rank ? ` · ${t('第 {n} 名', { n: w.rank })}` : ''}${w.metric && val ? ` · ${esc(t(w.metric))} ${esc(val)}` : ''}</small></span></button>`;
+    }).join('')}</div>${ws.length > 8 ? `<div class="pv-tiny">${t('另有 {n} 座', { n: ws.length - 8 })}</div>` : ''}<div class="pv-tiny">${t('奇观按公开规则选出（悬停看规则），全国共 {n} 座。', { n: civ.wonders?.length || 0 })}</div>`, esc(t('{n} 座', { n: ws.length })));
   }
 
   // 资源
   const res = p.resources || [];
   if (res.length) {
     const natR = civ.nation?.resources || {}, E = app.mods?.civlenses?.RES_EMOJI || {};
-    body += sec('💎', '资源', `<div class="pv-res">${res.map((r) => {
+    body += sec('💎', t('资源'), `<div class="pv-res">${res.map((r) => {
       const meta = civ.resources?.[r.key] || {}, [cl, colr] = RES_CLASS[meta.class] || ['', '#888'];
       const nat = natR[r.key];
-      return `<div class="pv-r" title="${esc(meta.rule || '')}"><span class="pv-r-ic">${E[r.key] || '◆'}</span><span class="pv-r-n">${esc(r.label)} <i style="color:${colr}">${cl}</i></span><span class="pv-r-v">${r.hexes} 格${nat ? `<small>全国 ${(r.hexes / nat * 100).toFixed(r.hexes / nat >= 0.1 ? 0 : 1)}%</small>` : ''}</span></div>`;
-    }).join('')}</div><div class="pv-tiny">每格只标 1 种资源（战略 &gt; 奢侈 &gt; 加成）；格数反映地理分布，不代表产量。</div>`);
+      return `<div class="pv-r" title="${esc(t(meta.rule || ''))}"><span class="pv-r-ic">${E[r.key] || '◆'}</span><span class="pv-r-n">${esc(t(r.label))} <i style="color:${colr}">${cl}</i></span><span class="pv-r-v">${t('{n} 格', { n: r.hexes })}${nat ? `<small>${t('全国 {p}', { p: (r.hexes / nat * 100).toFixed(r.hexes / nat >= 0.1 ? 0 : 1) + '%' })}</small>` : ''}</span></div>`;
+    }).join('')}</div><div class="pv-tiny">${esc(t('每格只标 1 种资源（战略 > 奢侈 > 加成）；格数反映地理分布，不代表产量。'))}</div>`);
   }
 
   // 顾问洞见
   const ins = (store.layers.advisors?.insights || []).filter((x) => (x.action?.place?.kind === 'province' && +x.action.place.ad === ad) || (x.title + x.text).includes(p.name));
   if (ins.length) {
     const advs = new Map((store.layers.advisors.advisors || []).map((a) => [a.id, a]));
-    body += sec('📜', '顾问洞见', ins.slice(0, 6).map((x) => { const a = advs.get(x.advisor); return `<div class="pv-ins" style="--ac:${a?.color || '#c9a45c'}"><div class="pv-ins-h"><span>${a?.icon || '📜'} ${esc(x.title)}</span>${app.openAdvisors ? `<button class="pv-link" data-pv-adv="${esc(x.advisor)}">${esc(a?.name || '顾问')} ›</button>` : ''}</div><div class="pv-ins-t">${esc(x.text)}</div>${x.resolution ? `<div class="pv-tiny">${esc(x.resolution)}</div>` : ''}</div>`; }).join('') + (ins.length > 6 ? `<div class="pv-tiny">另有 ${ins.length - 6} 条</div>` : ''), `${ins.length} 条`);
+    body += sec('📜', t('顾问洞见'), ins.slice(0, 6).map((x) => { const a = advs.get(x.advisor); return `<div class="pv-ins" style="--ac:${a?.color || '#c9a45c'}"><div class="pv-ins-h"><span>${a?.icon || '📜'} ${esc(t(x.title))}</span>${app.openAdvisors ? `<button class="pv-link" data-pv-adv="${esc(x.advisor)}">${esc(a?.name ? t(a.name) : t('顾问'))} ›</button>` : ''}</div><div class="pv-ins-t">${esc(t(x.text))}</div>${x.resolution ? `<div class="pv-tiny">${esc(t(x.resolution))}</div>` : ''}</div>`; }).join('') + (ins.length > 6 ? `<div class="pv-tiny">${t('另有 {n} 条', { n: ins.length - 6 })}</div>` : ''), esc(t('{n} 条', { n: ins.length })));
   }
 
   // 地形构成
@@ -430,25 +441,25 @@ function render(tableFailed = false) {
     let n = 0; const rc = { mountains: 0, hills: 0, flat: 0 }, tc = { desert: 0, snow: 0, tundra: 0 }, fc = { forest: 0, jungle: 0 };
     for (const i of hexes) { if (rel[i] == null) continue; n++; if (rc[rel[i]] != null) rc[rel[i]]++; if (tc[ter[i]] != null) tc[ter[i]]++; if (fc[ft[i]] != null) fc[ft[i]]++; }
     const share = (x) => (n ? x / n : 0);
-    const chips = [['⛰️', '山脉', rc.mountains], ['🏔️', '丘陵', rc.hills], ['🟫', '平坦', rc.flat], ['🏜️', '沙漠', tc.desert], ['❄️', '雪地', tc.snow], ['🌲', '森林', fc.forest], ['🌴', '雨林', fc.jungle]]
+    const chips = [['⛰️', t('山脉'), rc.mountains], ['🏔️', t('丘陵'), rc.hills], ['🟫', t('平坦'), rc.flat], ['🏜️', t('沙漠'), tc.desert], ['❄️', t('雪地'), tc.snow], ['🌲', t('森林'), fc.forest], ['🌴', t('雨林'), fc.jungle]]
       .filter(([, , c]) => c > 0).map(([ic, l, c]) => `<span class="pv-tchip"><b>${ic} ${l}</b>${pctFmt(share(c))}</span>`).join('');
     let cover = '';
     if (table) {
       const parts = COVER.map(([k, l, c]) => [l, c, TV('terrain.' + k, ad)]).filter(([, , v]) => v != null && v > 0.0005);
       if (parts.length) {
         const tot = parts.reduce((s, x) => s + x[2], 0) || 1;
-        cover = `<div class="pv-sub">土地覆盖（省级，ESA WorldCover 2021）</div><div class="pv-stack">${parts.map(([l, c, v]) => `<i style="width:${(v / tot * 100).toFixed(2)}%;background:${c}" title="${esc(l)} ${pctFmt(v)}"></i>`).join('')}</div>
+        cover = `<div class="pv-sub">${t('土地覆盖（省级，ESA WorldCover 2021）')}</div><div class="pv-stack">${parts.map(([l, c, v]) => `<i style="width:${(v / tot * 100).toFixed(2)}%;background:${c}" title="${esc(l)} ${pctFmt(v)}"></i>`).join('')}</div>
           <div class="pv-leg">${parts.filter(([, , v]) => v >= 0.005).map(([l, c, v]) => `<span><i style="background:${c}"></i>${esc(l)} ${pctFmt(v)}</span>`).join('')}</div>`;
       }
       const em = TV('terrain.elevMean', ad), ex = TV('terrain.elevMax', ad), sl = TV('terrain.slopeMean', ad), pr = TV('terrain.precip', ad), ta = TV('terrain.tAnn', ad);
-      const kv = [em != null && `平均海拔 ${num(em)} m`, ex != null && `最高约 ${num(ex)} m`, sl != null && `平均坡度 ${num(sl, 1)}°`, pr != null && `年降水 ${num(pr)} mm`, ta != null && `年均气温 ${num(ta, 1)} °C`].filter(Boolean);
+      const kv = [em != null && t('平均海拔 {v} m', { v: num(em) }), ex != null && t('最高约 {v} m', { v: num(ex) }), sl != null && t('平均坡度 {v}°', { v: num(sl, 1) }), pr != null && t('年降水 {v} mm', { v: num(pr) }), ta != null && t('年均气温 {v} °C', { v: num(ta, 1) })].filter(Boolean);
       if (kv.length) cover += `<div class="pv-kvline">${kv.join(' · ')}</div>`;
     }
-    body += sec('🗺️', '地形构成', `<div class="pv-sub">地貌（本省 ${num(n)} 个陆地格的格数占比）</div><div class="pv-tchips">${chips || '<span class="pv-tiny">—</span>'}</div>${cover}
-      <div class="pv-tiny">地貌按每格海拔均值与起伏判定（25 km 格，格内取样），是格数占比，不是面积统计。土地覆盖与海拔、气候为地形图层的省级汇总（${esc(layerSrc('terrain'))}）。</div>`);
+    body += sec('🗺️', t('地形构成'), `<div class="pv-sub">${t('地貌（本省 {n} 个陆地格的格数占比）', { n: num(n) })}</div><div class="pv-tchips">${chips || '<span class="pv-tiny">—</span>'}</div>${cover}
+      <div class="pv-tiny">${t('地貌按每格海拔均值与起伏判定（25 km 格，格内取样），是格数占比，不是面积统计。土地覆盖与海拔、气候为地形图层的省级汇总（{src}）。', { src: esc(layerSrc('terrain')) })}</div>`);
   }
 
-  body += `<footer class="pv-foot">数据：各领域统计（国家统计局、各省统计公报等）与本图合成的产出、奇观、资源；每个数字的来源见卡片与悬停说明。${app.openHelp ? '<button class="pv-link" data-pv-help>年鉴 ›</button>' : ''}</footer>`;
+  body += `<footer class="pv-foot">${t('数据：各领域统计（国家统计局、各省统计公报等）与本图合成的产出、奇观、资源；每个数字的来源见卡片与悬停说明。')}${app.openHelp ? `<button class="pv-link" data-pv-help>${t('年鉴 ›')}</button>` : ''}</footer>`;
   bodyEl.innerHTML = head + `<div class="pv-scroll">${body}</div>`;
 }
 
@@ -457,7 +468,7 @@ function provHits(q) {
   if (!q) return [];
   const rank = (n) => (n === q || shortName(n) === q ? 0 : n.startsWith(q) ? 1 : 2);
   return provList.filter((p) => p.name.includes(q) || shortName(p.name).includes(q)).sort((a, b) => rank(a.name) - rank(b.name)).slice(0, 4)
-    .map((p) => ({ kind: 'province', ad: p.adcode, name: p.name, sub: kindOf(p.adcode, p.name) + '（省级）', _rank: rank(p.name) }));
+    .map((p) => ({ kind: 'province', ad: p.adcode, name: p.name, label: pn(p.name), pkind: kindOf(p.adcode, p.name), sub: t('{kind}（省级）', { kind: kl(kindOf(p.adcode, p.name)) }), _rank: rank(p.name) }));
 }
 function bindSearch() {
   // main 若提供 app.searchProviders，就走它；否则往结果下拉里插入省结果
@@ -465,14 +476,14 @@ function bindSearch() {
   const inp = document.getElementById('search'), dd = document.getElementById('search-results'); if (!inp || !dd) return;
   let hits = [];
   // main 自己已列出的省（新版 main 搜索含「省级」结果，经 app.focusPlace → 本模块）不再重复插入
-  const mainHas = (name) => [...dd.querySelectorAll('[data-k]')].some((el) => (el.querySelector('.nm')?.textContent || el.firstChild?.textContent || '').trim() === name);
+  const mainHas = (name) => [...dd.querySelectorAll('[data-k]')].some((el) => { const x = (el.querySelector('.nm')?.textContent || el.firstChild?.textContent || '').trim(); return x === name || x === pn(name); });
   const inject = () => {
     dd.querySelectorAll('.pv-hit').forEach((x) => x.remove());
     if (Array.isArray(app.searchProviders)) return;
     hits = hits.filter((h) => !mainHas(h.name));
     if (!hits.length) return;
     dd.querySelector('.none')?.remove();
-    const html = hits.map((h, k) => `<div class="pv-hit" data-pv-k="${k}">${esc(h.name)}<small>省级 · ${esc(h.sub.replace('（省级）', ''))}</small></div>`).join('');
+    const html = hits.map((h, k) => `<div class="pv-hit" data-pv-k="${k}">${esc(h.label)}<small>${esc(t('省级 · {kind}', { kind: kl(h.pkind) }))}</small></div>`).join('');
     dd.insertAdjacentHTML('afterbegin', html); dd.classList.remove('hidden');
   };
   inp.addEventListener('input', () => { hits = provHits(inp.value.trim()); setTimeout(inject, 0); });
@@ -516,8 +527,8 @@ export async function install(a) {
   wonderById = new Map((civ.wonders || []).map((w) => [w.id, w]));
   if (store.has('advisors')) store.layer('advisors').catch(() => {});
 
-  panel = document.createElement('aside'); panel.id = 'pv-panel'; panel.className = 'pv hidden'; panel.setAttribute('aria-label', '省视图');
-  panel.innerHTML = `<div class="pv-grip" title="拖动调整高度，点按收起"><i></i></div><button class="pv-close" title="关闭（Esc）" aria-label="关闭">✕</button><div class="pv-body"></div>`;
+  panel = document.createElement('aside'); panel.id = 'pv-panel'; panel.className = 'pv hidden'; panel.setAttribute('aria-label', t('省视图'));
+  panel.innerHTML = `<div class="pv-grip" title="${t('拖动调整高度，点按收起')}"><i></i></div><button class="pv-close" title="${t('关闭（Esc）')}" aria-label="${t('关闭')}">✕</button><div class="pv-body"></div>`;
   (document.getElementById('app') || document.body).appendChild(panel);
   bodyEl = panel.querySelector('.pv-body');
   bindSheet();

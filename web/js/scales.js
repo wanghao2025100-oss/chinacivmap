@@ -1,3 +1,4 @@
+import { bigNum } from './i18n.js';
 // 配色与比例尺
 export const PALETTES = {
   gold: ['#1a1408', '#3d2c0c', '#6b4a12', '#9c6c17', '#c98f22', '#e8b64c', '#f7dc8f', '#fff6d6'],
@@ -80,17 +81,10 @@ export function makeScale(values, { scale = 'auto', palette = 'gold', domain = n
   return { color, lo, hi, scale, pal, f, ticks, colors };
 }
 
+// 大数：简体中文用 万 / 亿，其他语言见 i18n.js 的 bigNum（单位也一并翻译）
 export function fmt(x, unit = '') {
-  if (x == null || !isFinite(x)) return '—';
-  const a = Math.abs(x);
-  let s;
-  if (a >= 1e8) s = (x / 1e8).toFixed(a >= 1e9 ? 1 : 2) + '亿';
-  else if (a >= 1e4) s = (x / 1e4).toFixed(a >= 1e5 ? 0 : 1) + '万';
-  else if (a >= 100) s = Math.round(x).toLocaleString('zh-CN');
-  else if (a >= 1) s = x.toFixed(1).replace(/\.0$/, '');
-  else if (a === 0) s = '0';
-  else s = x.toPrecision(2);
-  return unit ? s + ' ' + unit : s;
+  const r = bigNum(x, unit);
+  return r.unit && r.s !== '—' ? r.s + ' ' + r.unit : r.s;
 }
 // 比例 → 百分数
 export function pct(x, d = 1) { return x == null || !isFinite(x) ? '—' : (x * 100).toFixed(d).replace(/\.0$/, '') + '%'; }

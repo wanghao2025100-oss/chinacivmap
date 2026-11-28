@@ -15,7 +15,7 @@
   --line-soft: rgba(201, 164, 92, 0.25);
   --ocean: #0d2a47;
   --topbar-h: 40px;
-  --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", "Palatino Linotype", Georgia, serif;
+  --serif: "Noto Serif SC", Georgia, "Palatino Linotype", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
   --deco: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
   --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   /* 兼容旧名 */
@@ -121,7 +121,7 @@ kbd { display: inline-block; min-width: 18px; padding: 0 5px; font: 600 11px/17p
 
 /* 视角载入中 */
 body.lens-loading #map { cursor: progress; }
-body.lens-loading #legend .lg-name::after { content: ' · 载入中…'; color: var(--ink-dim); font: 400 11px var(--sans); }
+body.lens-loading #legend .lg-name::after { content: ' · ' var(--loading-text, '载入中…'); color: var(--ink-dim); font: 400 11px var(--sans); }
 
 /* ---------- 格子面板 ---------- */
 #panel h3 small { color: var(--ink-dim); font: 400 11px var(--sans); letter-spacing: 0; }
@@ -221,3 +221,11 @@ body:has(.tb-report) #disclaimer { top: auto; bottom: 12px; }
 /* GitHub 源码入口（顶栏） */
 .gh-btn { color: var(--gold-bright); text-decoration: none; }
 .gh-btn:hover { border-color: var(--gold-bright); background: rgba(201, 164, 92, 0.18); }
+
+/* 非简体中文界面：声明译文下方保留中文原文（小字）；html[lang] 由 i18n.js 设置 */
+.disc-zh { display: none; }
+html:not([lang="zh-CN"]) .disc-zh { display: block; margin-top: 2px; font-size: 0.85em; opacity: 0.8; }
+
+/* 多语言：非汉字圈语言取消为汉字设计的字距（俄文 / 拉丁字母被拉散），语言菜单的 hidden 生效 */
+html:is([lang="en"], [lang="es"], [lang="fr"], [lang="ru"]) body * { letter-spacing: normal !important; }
+.lang-menu[hidden] { display: none !important; }
