@@ -6,7 +6,7 @@
 
 [English](#english) · [中文](#中文)
 
-[![Demo: zooming in, opening Zhejiang and Sichuan, then the Shanghai city view](screenshots/demo.gif)](https://chinacivmap.com)
+[![Demo: the national map, zooming into eastern China as place names appear, then the Zhejiang province view](screenshots/demo.gif)](https://chinacivmap.com)
 
 ---
 
