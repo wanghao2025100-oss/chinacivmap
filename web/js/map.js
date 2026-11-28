@@ -91,6 +91,9 @@ export class HexMap {
     const W0 = this.W, H0 = this.H;
     this.W = r.width; this.H = r.height;
     // 保持视图中心不变；用户还没动过地图时重新适配全国
+    // 第一次拿到尺寸（构造时容器还没布局好，例如数据先于样式到达）：适配全国
+    if (!(W0 && H0) && !this._touched) { this.cv.width = Math.round(r.width * this.dpr); this.cv.height = Math.round(r.height * this.dpr); this.home(); return; }
+    if (!(W0 && H0)) { this.ox -= this.W / 2 / this.k; this.oy -= this.H / 2 / this.k; } // 尺寸为 0 时设定的视图中心保持不变
     if (W0 && H0 && (W0 !== this.W || H0 !== this.H)) {
       if (!this._touched) { this.cv.width = Math.round(r.width * this.dpr); this.cv.height = Math.round(r.height * this.dpr); this.home(); return; }
       this.ox += (W0 - this.W) / 2 / this.k; this.oy += (H0 - this.H) / 2 / this.k;
@@ -253,6 +256,7 @@ export class HexMap {
     return vx0 >= c.ox - eps && vy0 >= c.oy - eps && vx1 <= c.ox + c.W / c.k + eps && vy1 <= c.oy + c.H / c.k + eps;
   }
   draw() {
+    if (!this.W || !this.H) return; // 容器尚无尺寸（隐藏的标签页 / 未布局）：等 resize 后再画
     const t0 = now();
     const { ctx } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

@@ -499,7 +499,7 @@ export async function install(app) {
 
   app.banners = {
     redraw() { SPRITES.clear(); MAP.redraw(); },
-    hitTest, boxes: () => BOXES.slice(), _provs: () => PROVS, provLabels: () => PROV_HITS.map((h) => ({ ad: h.ad, px: +(h.hh * 2 * MAP.k).toFixed(1), a: +h.a.toFixed(2) })), DISTRICT, dominantDistrict,
+    hitTest, boxes: () => BOXES.slice(), _provs: () => PROVS, _provHits: () => PROV_HITS, provLabels: () => PROV_HITS.map((h) => ({ ad: h.ad, px: +(h.hh * 2 * MAP.k).toFixed(1), a: +h.a.toFixed(2) })), DISTRICT, dominantDistrict,
   };
   MAP.redraw();
 }

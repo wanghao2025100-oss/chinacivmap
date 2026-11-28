@@ -28,6 +28,9 @@ What you can do on the site:
 - Switch lenses (terrain, population, income, education, GDP, energy, hazards, …) or paint any numeric field onto the map.
 - Read the six yields as real quantities in the top bar (2025 grain output, secondary-industry value added, R&D spending, …); the points behind the rankings are explained in the Almanac.
 - Search cities, counties and provinces (Chinese, pinyin initials or full pinyin), share a view by URL, or export a 1600×900 image.
+- Zoom in for more place names: province names at the national scale, prefecture-level city names further in, then every county / district name. Labels are placed only inside the viewport, with collision detection against each other, the city banners and the other map labels (toggle: Layers → Place names).
+- Compare years with the **Change over time** lenses (population 2000 / 2010 / 2020 censuses + end-2025; GDP 2023–2025): drag or play the year slider, switch between value, absolute change and percent change, at county, prefecture or province level. The colour scale is shared across years so frames are directly comparable.
+- Open the **Rankings** drawer (sortable province / city tables that can paint the map), play the **daily guessing game** and the city duel, or check estimated **high-speed-rail travel times** to Beijing, Shanghai, Guangzhou and Chengdu (an estimate on the OpenStreetMap rail network, not a timetable).
 
 ### Data sources
 
@@ -124,6 +127,9 @@ The repository is about 95 MB, mostly JSON data (`data/` ≈ 47 MB, `web/data/` 
 - 切换视角（地形、人口、收入、学历、GDP、能源、灾害……），或把任意数值字段涂到地图上。
 - 在顶栏看六项产出对应的真实数量（2025 年粮食产量、第二产业增加值、R&D 经费……）；排行用的「点数」在百科里有说明。
 - 搜索城市、区县、省份（支持汉字、拼音首字母、全拼），用链接分享当前视图，或导出 1600×900 图片。
+- 随缩放显示更多地名：全国看省名，放大后显示地级市名，再放大显示全部区县名。只排视口内的地名，并与城市横幅、其他地图标注互相避让、不重叠（「图层 → 地名（随缩放）」可关闭）。
+- 用「时间对比」视角看变化：人口（2000 / 2010 / 2020 三次普查与 2025 年末）、GDP（2023–2025）。拖动或播放年份滑块，可切换数值、变化量、变化率，按区县、地级市或省上色；各年份共用一个色阶，切换年份颜色可直接比较。
+- 打开「排行」抽屉（省 / 城市可排序表格，可按指标给地图上色），玩「每日一猜」和城市对决，或查看到北京、上海、广州、成都的**高铁通达时间（估算）**（基于 OpenStreetMap 铁路线网推算，不是时刻表）。
 
 ### 数据来源
 

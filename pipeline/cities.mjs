@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as cheerio from 'cheerio';
 import XLSX from 'xlsx';
 import AdmZip from 'adm-zip';
-import { loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, writeLayer, roundArr, ROOT } from '../lib/grid.mjs';
+import { loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, writeLayer, roundArr, ROOT, countyOfLonLat, snapHexToCounty } from '../lib/grid.mjs';
 import { RAW, rawPath, haveRaw, readRaw, wdCode, infoboxNicknames, infoboxHQ } from './cities-util.mjs';
 import { parseTables, cleanText } from './economy-wikitables.mjs';
 import { pdfLines } from './cities-pdf.mjs';
@@ -641,6 +641,8 @@ for (const c of cityList) {
   if (!lonlat) { gaps.push('无中心坐标：' + c.name); continue; }
   let hex = hexOfLonLat(lonlat[0], lonlat[1]);
   if (hex < 0 || !G.hexes[hex].land) hex = landHexOfLonLat(lonlat[0], lonlat[1]);
+  // 行政中心靠近省界时，所在格常由邻省的县主导（四平→辽宁昌图格、三门峡→山西平陆格）：按县界判县后吸附到本县/同市格
+  { const ad = countyOfLonLat(lonlat[0], lonlat[1]); if (ad) hex = snapHexToCounty(lonlat[0], lonlat[1], ad, hex); }
   // GeoNames：行政中心 30 km 内最近的 PPLC/PPLA*（否则 15 km 内最近的任意居民点）
   let g = null;
   if (c.prov !== 710000) {
@@ -721,7 +723,7 @@ for (const x of listed) {
   if (!x.city) continue;
   const u = x.county ? C.byAdcode[x.county] : null;
   let h = -1;
-  if (u) h = hexOfLonLat(u.lon, u.lat);
+  if (u) h = snapHexToCounty(u.lon, u.lat, String(x.county), hexOfLonLat(u.lon, u.lat));
   if (h < 0) { const p = points.find((p) => p.props.adcode === x.city); h = p ? p.hex : -1; listedAtCentre++; }
   if (h >= 0) hexListed[h] = (hexListed[h] || 0) + 1;
 }

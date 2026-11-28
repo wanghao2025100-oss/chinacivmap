@@ -24,7 +24,7 @@ function geoBounds(f) {
   for (const p of polysG) for (const [x, y] of p[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
   return [[w, s], [e, n]];
 }
-import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, neighbors, writeLayer, roundArr } from '../lib/grid.mjs';
+import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, neighbors, writeLayer, roundArr, snapHexToCounty } from '../lib/grid.mjs';
 
 const RAW = path.join(ROOT, 'raw/religion');
 const TODAY = '2026-11-26';
@@ -110,7 +110,8 @@ function locate(lon, lat) {
   let ad = countyOf(lon, lat);
   // 简化边界的缝隙：点所在 hex 完全是中国陆地（land≥0.99）时，用 hex 的主县兜底
   if (!ad && h >= 0 && g.hexes[h].land >= 0.99 && C.byAdcode[String(g.hexes[h].county)]) { ad = String(g.hexes[h].county); gapFill++; }
-  if (ad) { const u = C.byAdcode[ad]; return { county: ad, city: String(u.city), prov: String(u.prov), hex: h }; }
+  // 按所属县吸附落格：边界附近的点不落进邻省主导的格（如金灯寺石窟→河南林州格）
+  if (ad) { const u = C.byAdcode[ad]; return { county: ad, city: String(u.city), prov: String(u.prov), hex: snapHexToCounty(lon, lat, ad, h) }; }
   if (h >= 0) { const p = g.hexes[h].prov; const b = SAR_BOX[p]; if (b && lon >= b[0] && lon <= b[2] && lat >= b[1] && lat <= b[3]) return { county: null, city: String(p), prov: String(p), hex: h }; }
   return { county: null, city: null, prov: null, hex: h };
 }

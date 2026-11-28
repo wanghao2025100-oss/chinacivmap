@@ -12,7 +12,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import XLSX from 'xlsx';
 import Papa from 'papaparse';
-import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, neighbors, writeLayer, roundArr, project, unproject, HEX_AREA_KM2 } from '../lib/grid.mjs';
+import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, neighbors, writeLayer, roundArr, project, unproject, HEX_AREA_KM2, countyOfLonLat, snapHexToCounty } from '../lib/grid.mjs';
 
 const RAW = path.join(ROOT, 'raw/transport');
 const EXTRACT = process.env.TRANSPORT_EXTRACT || path.join(RAW, 'osm_extract.ndjson');
@@ -46,66 +46,9 @@ const grid = loadGrid();
 const N = grid.count;
 const C = loadCounties();
 
-// ---------------------------------------------------------------- 县界点内判断
-const hexCounties = Array.from({ length: N }, () => []);
-for (const [ad, u] of Object.entries(C.byAdcode)) for (const { hex } of u.hexes) hexCounties[hex].push(ad);
-const polys = new Map(); // adcode -> {bbox, rings}
-{
-  const add = (ft) => {
-    const a = String(ft.properties.adcode);
-    if (!C.byAdcode[a] || polys.has(a) || !ft.geometry) return;
-    const rings = [];
-    const g = ft.geometry;
-    const ps = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
-    let x0 = 180, y0 = 90, x1 = -180, y1 = -90;
-    for (const p of ps) for (const ring of p) { rings.push(ring); for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
-    polys.set(a, { bbox: [x0, y0, x1, y1], rings });
-  };
-  const dir = path.join(ROOT, 'raw/boundaries');
-  for (const f of fs.readdirSync(dir)) if (f !== '100000_full.json') JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).features.forEach(add);
-  JSON.parse(fs.readFileSync(path.join(dir, '100000_full.json'), 'utf8')).features.forEach(add); // 台湾省整体
-}
-function inPoly(a, x, y) {
-  const p = polys.get(a); if (!p) return false;
-  const [x0, y0, x1, y1] = p.bbox; if (x < x0 || x > x1 || y < y0 || y > y1) return false;
-  let inside = false;
-  for (const ring of p.rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-// 点 → 县 adcode（严格在中国境内返回县，否则若邻近中国陆地则返回最近陆地格的主县，否则 null）
-function countyOf(lon, lat, hex = hexOfLonLat(lon, lat), loose = true) {
-  if (hex >= 0) {
-    const cands = hexCounties[hex];
-    if (cands.length === 1 && grid.hexes[hex].land >= 0.999) return cands[0];
-    for (const a of cands) if (inPoly(a, lon, lat)) return a;
-    const nb = neighbors(hex);
-    for (const j of nb) for (const a of hexCounties[j]) if (inPoly(a, lon, lat)) return a;
-  }
-  if (!loose) return null;
-  const lh = landHexOfLonLat(lon, lat, 1);
-  return lh >= 0 ? String(grid.hexes[lh].county) : null;
-}
-// 点 → 落格：优先选该点多边形所属县（ad）自己的格，避免点被吸到邻县/邻省主导的格里（hex 级按省汇总时错位）
-// 顺序：原格(若格主县=ad) → 县 hexes 列表中格主县=ad 的最近格 → 同省最近格 → 县 hexes 列表中最近格 → 原格
-function snapHex(lon, lat, ad, hex0) {
-  const u = ad && C.byAdcode[ad];
-  if (!u || !u.hexes || !u.hexes.length) return hex0;
-  if (hex0 >= 0 && String(grid.hexes[hex0].county) === String(ad)) return hex0;
-  const [x, y] = project(lon, lat);
-  const d2 = (j) => { const [hx, hy] = project(grid.hexes[j].lon, grid.hexes[j].lat); return (hx - x) ** 2 + (hy - y) ** 2; };
-  const near = (arr) => arr.reduce((b, j) => (b < 0 || d2(j) < d2(b) ? j : b), -1);
-  const hs = u.hexes.map((h) => h.hex);
-  let j = near(hs.filter((h) => String(grid.hexes[h].county) === String(ad))); if (j >= 0) return j;
-  // 小市辖区常没有自己主导的格 → 在县格列表 + 周边两圈里找同地级市的最近格
-  const ring = new Set(hs);
-  if (hex0 >= 0) for (const a of neighbors(hex0)) { ring.add(a); for (const b of neighbors(a)) ring.add(b); }
-  j = near([...ring].filter((h) => grid.hexes[h].land > 0 && String(grid.hexes[h].city) === String(u.city))); if (j >= 0) return j;
-  j = near(hs.filter((h) => String(grid.hexes[h].prov) === String(u.prov))); if (j >= 0) return j;
-  j = near(hs); return j >= 0 ? j : hex0;
-}
+// ---------------------------------------------------------------- 县界点内判断 / 落格（共享实现见 lib/grid.mjs）
+const countyOf = countyOfLonLat;
+const snapHex = snapHexToCounty;
 const provOf = (ad) => (ad && C.byAdcode[ad] ? String(C.byAdcode[ad].prov) : null);
 const cityOf = (ad) => (ad && C.byAdcode[ad] ? String(C.byAdcode[ad].city) : null);
 
@@ -421,7 +364,7 @@ for (const row of motRows) {
   const hex = snapHex(lon, lat, ad, landHexOfLonLat(lon, lat));
   ports.push({ name: row.port, segment: row.segment, province: row.province, cargo10kt: row.cargo_10kt ?? null, foreign10kt: row.foreign_10kt ?? null, teu10k: row.teu_10k ?? null, lon, lat, hex, ad, loc });
 }
-const minorPorts = wpi.filter((p) => !usedWpi.has(p['World Port Index Number'])).map((p) => ({ name: p['Main Port Name'], wpi: p['World Port Index Number'], lon: p.Longitude, lat: p.Latitude, size: p['Harbor Size'], type: p['Harbor Type'], hex: landHexOfLonLat(p.Longitude, p.Latitude) }));
+const minorPorts = wpi.filter((p) => !usedWpi.has(p['World Port Index Number'])).map((p) => ({ name: p['Main Port Name'], wpi: p['World Port Index Number'], lon: p.Longitude, lat: p.Latitude, size: p['Harbor Size'], type: p['Harbor Type'], hex: snapHex(p.Longitude, p.Latitude, countyOf(p.Longitude, p.Latitude), landHexOfLonLat(p.Longitude, p.Latitude)) }));
 console.log('MOT ports', ports.length, 'other WPI harbors', minorPorts.length);
 
 // ---------------------------------------------------------------- 6) hex 字段
@@ -541,8 +484,8 @@ const teuPortsSorted = [...ports].sort((a, b) => (b.teu10k || 0) - (a.teu10k || 
 const points = [];
 for (const a of airports) points.push({ kind: 'airport', name: a.caacName, lon: +a.lon.toFixed(4), lat: +a.lat.toFixed(4), hex: a.hex,
   props: { iata: a.iata, icao: a.icao, pax2025: a.pax, paxRank: a.paxRank ?? null, cargoT2025: a.cargoT != null ? Math.round(a.cargoT) : null, cargoRank: a.cargoRank ?? null, movements2025: a.movements, county: a.ad, top10: !!a.paxRank && a.paxRank <= 10, tier: a.pax >= 3e7 ? 'hub' : a.pax >= 1e7 ? 'major' : a.pax >= 1e6 ? 'regional' : 'local' } });
-for (const a of extraAirports) points.push({ kind: 'airport', name: a.name, lon: +a.lon.toFixed(4), lat: +a.lat.toFixed(4), hex: hexOfLonLat(a.lon, a.lat), props: { iata: a.iata, icao: a.icao, region: a.region, pax2025: null, note: '港澳台机场不在民航局统计内' } });
-for (const p of ports) points.push({ kind: 'port', name: p.name + '港', lon: +p.lon.toFixed(4), lat: +p.lat.toFixed(4), hex: p.hex,
+for (const a of extraAirports) points.push({ kind: 'airport', name: a.name, lon: +a.lon.toFixed(4), lat: +a.lat.toFixed(4), hex: snapHex(a.lon, a.lat, countyOf(a.lon, a.lat), hexOfLonLat(a.lon, a.lat)), props: { iata: a.iata, icao: a.icao, region: a.region, pax2025: null, note: '港澳台机场不在民航局统计内' } });
+for (const p of ports) points.push({ kind: 'port', name: /港$/.test(p.name) ? p.name : p.name + '港', lon: +p.lon.toFixed(4), lat: +p.lat.toFixed(4), hex: p.hex,
   props: { segment: p.segment, province: p.province, cargo10kt2025: p.cargo10kt, foreign10kt2025: p.foreign10kt, teu10k2025: p.teu10k, cargoRank: cargoPortsSorted.indexOf(p) + 1, teuRank: p.teu10k ? teuPortsSorted.indexOf(p) + 1 : null, location: p.loc } });
 for (const p of minorPorts) points.push({ kind: 'harbor', name: p.name, lon: +(+p.lon).toFixed(4), lat: +(+p.lat).toFixed(4), hex: p.hex, props: { wpi: p.wpi, harborSize: p.size, harborType: p.type, note: p.note || null } });
 for (const s of stationsU.filter((s) => s.hsr)) points.push({ kind: 'hsr_station', name: s.name, lon: +s.lon.toFixed(4), lat: +s.lat.toFixed(4), hex: s.hex, props: { county: s.ad } });

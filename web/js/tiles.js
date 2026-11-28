@@ -788,13 +788,14 @@ export async function install(app) {
   const chunks = new Map(); // key → canvas
   const pool = []; // 被淘汰的分块画布，重复使用（避免频繁分配大画布）
   let lowCv = null; // 共用的低分辨率海面画布
-  const stats = { chunks: 0, built: 0, lastChunkMs: 0, sprites: 0, bytes: 0 };
+  const stats = { chunks: 0, built: 0, lastChunkMs: 0, sprites: 0, bytes: 0, pending: 0 };
   const bucketOf = (k) => 2 ** (Math.ceil(Math.log2(k) * 3 - 1e-6) / 3);
   const lodOf = (Rpx) => (Rpx < 10 ? 'far' : Rpx < 22 ? 'mid' : Rpx < 44 ? 'near' : 'close');
   const pIdx = (p) => Math.max(0, PLAYER.indexOf(provColor.get(p)));
 
   function renderChunk(kb, dpr, ix, iy) {
     const t0 = performance.now();
+    BUCKETS.add(kb);
     const S = kb * dpr, WW = CH / S; // 每块世界宽度（米）
     const X0 = ix * WW - PAD / S, Y0 = iy * WW - PAD / S; // 画布左上角对应的世界坐标
     const size = CH + 2 * PAD;
@@ -969,6 +970,42 @@ export async function install(app) {
     strip(a0, b1, a1, b1 + d, 0, b1, 0, b1 + d);
     ctx.restore();
   }
+  // ---- 分块的档位回退与后台补画 ----
+  const chunkKey = (kb, dpr, ix, iy) => kb.toFixed(9) + '|' + dpr + '|' + ix + '|' + iy;
+  const BUCKETS = new Set(); // 画过的缩放档位
+  // 找一个相邻档位：覆盖这一块世界范围的所有块都已缓存 → [[key, canvas, kb2, jx, jy], …]；没有则 null
+  function fallbackFor(kb, dpr, ix, iy) {
+    const WW = CH / (kb * dpr), X0 = ix * WW, Y0 = iy * WW;
+    const cands = [...BUCKETS].filter((b) => b !== kb).sort((a, b) => Math.abs(Math.log(a / kb)) - Math.abs(Math.log(b / kb)));
+    for (const kb2 of cands) {
+      if (kb2 < kb / 4 || kb2 > kb * 4) continue; // 相差太多倍就太糊 / 块太多
+      const W2 = CH / (kb2 * dpr), out = [];
+      let ok = true;
+      for (let jy = Math.floor(Y0 / W2); ok && jy <= Math.floor((Y0 + WW - 1e-6) / W2); jy++) for (let jx = Math.floor(X0 / W2); jx <= Math.floor((X0 + WW - 1e-6) / W2); jx++) {
+        const key = chunkKey(kb2, dpr, jx, jy), c = chunks.get(key);
+        if (!c) { ok = false; break; }
+        out.push([key, c, kb2, jx, jy]);
+      }
+      if (ok && out.length) return out;
+    }
+    return null;
+  }
+  // 后台逐块补画：每片时间约 12 ms 后让出主线程；全部画完后重建一次视口缓存
+  let QUEUE = [], pumping = false, pumpMap = null;
+  function queueChunks(list, map) { QUEUE = list; pumpMap = map; stats.pending = list.length; if (!pumping) { pumping = true; setTimeout(pump, 0); } }
+  function pump() {
+    const t0 = performance.now();
+    while (QUEUE.length && performance.now() - t0 < 12) {
+      const [key, kb, dpr, ix, iy] = QUEUE.shift();
+      if (chunks.has(key)) continue;
+      chunks.set(key, renderChunk(kb, dpr, ix, iy));
+    }
+    stats.pending = QUEUE.length;
+    if (QUEUE.length) { setTimeout(pump, 0); return; }
+    pumping = false; pumpMap?.redraw();
+  }
+  // 省界 / 国界的世界坐标路径缓存（见 drawBorders）
+  const BORDER_CACHE = { bands: new Map(), prov: null, nat: null };
   const renderer = {
     ownsGrid: true,
     // 画进地图视口缓存（ctx 已带 dpr 变换；map.ox/oy/W/H 此时就是缓存画布的范围）
@@ -976,37 +1013,42 @@ export async function install(app) {
       const k = map.k, dpr = map.dpr, kb = bucketOf(k), S = kb * dpr, WW = CH / S;
       const x0 = map.ox, y0 = map.oy, x1 = map.ox + map.W / k, y1 = map.oy + map.H / k;
       const ix0 = Math.floor(x0 / WW), ix1 = Math.floor(x1 / WW), iy0 = Math.floor(y0 / WW), iy1 = Math.floor(y1 / WW);
-      const t0 = performance.now(); let missing = 0, needed = 0;
-      const todo = [];
+      const t0 = performance.now(); let missing = 0, needed = 0, noFb = 0;
+      const todo = [], lacking = [], fbs = new Map();
       for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) {
         // 网格外接矩形外扩 EXT 以外的块只有海雾：不缓存，直接填色
         const bx0 = ix * WW, by0 = iy * WW;
         if (bx0 > wx1 + EXT || by0 > wy1 + EXT || bx0 + WW < wx0 - EXT || by0 + WW < wy0 - EXT) { todo.push([ix, iy, null]); continue; }
         needed++;
-        const key = kb.toFixed(9) + '|' + dpr + '|' + ix + '|' + iy;
+        const key = chunkKey(kb, dpr, ix, iy);
         let c = chunks.get(key);
-        if (!c && performance.now() - t0 < 50) { c = renderChunk(kb, dpr, ix, iy); chunks.set(key, c); }
-        else if (c) touchLRU(key, c);
-        if (!c) missing++;
+        if (c) touchLRU(key, c);
+        else {
+          // 缩放后新档位的块还没画：先用相邻档位已缓存的块放大 / 缩小顶上（与缩放预览同样清晰），后台逐块补画
+          const fb = fallbackFor(kb, dpr, ix, iy);
+          if (!fb && performance.now() - t0 < 50) { c = renderChunk(kb, dpr, ix, iy); chunks.set(key, c); }
+          else { missing++; lacking.push([key, kb, dpr, ix, iy]); if (fb) for (const x of fb) fbs.set(x[0], x); else noFb++; }
+        }
         todo.push([ix, iy, c]);
       }
       trimLRU(needed);
       ctx.fillStyle = MIST_SOLID; ctx.fillRect(0, 0, map.W, map.H);
-      if (missing) { // 来不及画的块：先用平面底色顶上
+      if (noFb) { // 没有任何缓存可借的块：先用平面底色顶上
         const vis = map._vis;
         const by = new Map(); for (let i = 0; i < N; i++) { if (!vis[i]) continue; const c = ground[i]; let a = by.get(c); if (!a) by.set(c, (a = [])); a.push(i); }
         for (const [c, arr] of by) { ctx.fillStyle = c; fillHexes(ctx, map, arr, 1.03); }
-        clearTimeout(pendingTimer); pendingTimer = setTimeout(() => map.redraw(), 30);
       }
+      if (missing) queueChunks(lacking, map);
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      const f = k / kb;
-      for (const [ix, iy, c] of todo) {
-        if (!c) continue;
-        const dx = (ix * WW - x0) * k, dy = (iy * WW - y0) * k;
+      const blitChunk = (c, kbx, ix, iy) => {
+        const WWx = CH / (kbx * dpr), f = k / kbx;
+        const dx = (ix * WWx - x0) * k, dy = (iy * WWx - y0) * k;
         const ax = Math.round(dx * dpr) / dpr, ay = Math.round(dy * dpr) / dpr;
         const bx = Math.round((dx + CH / dpr * f) * dpr) / dpr, by = Math.round((dy + CH / dpr * f) * dpr) / dpr;
         ctx.drawImage(c, PAD, PAD, CH, CH, ax, ay, bx - ax, by - ay);
-      }
+      };
+      for (const [, c, kbx, jx, jy] of fbs.values()) blitChunk(c, kbx, jx, jy);
+      for (const [ix, iy, c] of todo) if (c) blitChunk(c, kb, ix, iy);
       drawMist(ctx, map);
       // 视角着色
       const mode = modeOf();
@@ -1033,51 +1075,75 @@ export async function install(app) {
       return true;
     },
     // 省界：内侧玩家色光带 + 暗线 + 浅色虚线；国界：亮金线带辉光
+    // 性能：缩小时（Rpx < 12）视口里有上万条边，逐条拼路径是缩放重建里最慢的一步。
+    // 这时改用世界坐标的 Path2D 缓存（线一次建好；色带按缩放档缓存），绘制时只换变换矩阵。
     drawBorders(ctx, map) {
       const k = map.k, ox = map.ox, oy = map.oy, vis = map._vis, Rpx = s * k;
       const full = modeOf().mode === 'full';
       const bandA = full ? 0.62 : 0.45;
-      // 色带宽度按屏幕像素（3–5 px），从全国视图起就清楚可见（原作的主要分省视觉）
-      const bw = clamp(Rpx * 0.17, 3, 5);
-      const t = clamp(bw / (Rpx * 0.866), 0.05, 0.9);
-      const byC = new Map();
-      for (let q = 0; q < provE.length; q += 2) {
-        const i = provE[q]; if (!vis[i]) continue;
-        const c = provColor.get(provOf[i]); let a = byC.get(c); if (!a) byC.set(c, (a = [])); a.push(i, provE[q + 1]);
-      }
-      for (let q = 0; q < natE.length; q += 2) { const i = natE[q]; if (!vis[i]) continue; const c = provColor.get(provOf[i]); let a = byC.get(c); if (!a) byC.set(c, (a = [])); a.push(i, natE[q + 1]); }
-      const band = (arr, tt) => {
-        ctx.beginPath();
+      const WORLD = Rpx < 12 && typeof Path2D === 'function';
+      // 色带宽度按屏幕像素（3–5 px），从全国视图起就清楚可见（原作的主要分省视觉）；世界坐标缓存时按缩放档取值
+      const Rb = WORLD ? s * bucketOf(k) : Rpx;
+      const bw = clamp(Rb * 0.17, 3, 5);
+      const t = clamp(bw / (Rb * 0.866), 0.05, 0.9);
+      // 世界坐标：中心 = map.cx/cy、半径 = s；屏幕坐标：只取可见格
+      const X = WORLD ? (i) => map.cx[i] : (i) => (map.cx[i] - ox) * k, Y = WORLD ? (i) => map.cy[i] : (i) => (map.cy[i] - oy) * k, r = WORLD ? s : s * k;
+      const bandPath = (g, arr, tt) => {
         for (let q = 0; q < arr.length; q += 2) {
           const i = arr[q], [a, b] = DIR_EDGE[arr[q + 1]];
-          const cx = (map.cx[i] - ox) * k, cy = (map.cy[i] - oy) * k, r = s * k;
+          const cx = X(i), cy = Y(i);
           const ax = cx + CORNERS[a][0] * r, ay = cy + CORNERS[a][1] * r, bx = cx + CORNERS[b][0] * r, by = cy + CORNERS[b][1] * r;
-          ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(bx + (cx - bx) * tt, by + (cy - by) * tt); ctx.lineTo(ax + (cx - ax) * tt, ay + (cy - ay) * tt); ctx.closePath();
+          g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(bx + (cx - bx) * tt, by + (cy - by) * tt); g.lineTo(ax + (cx - ax) * tt, ay + (cy - ay) * tt); g.closePath();
         }
-        ctx.fill();
       };
-      for (const [c, arr] of byC) {
-        ctx.fillStyle = c; ctx.globalAlpha = bandA * 0.35; band(arr, Math.min(0.95, t * 1.9));
-        ctx.globalAlpha = bandA; band(arr, t);
+      const linePath = (g, arr, once) => {
+        for (let q = 0; q < arr.length; q += 2) {
+          const i = arr[q], d = arr[q + 1]; if (!WORLD && !vis[i]) continue;
+          const j = nb[i * 6 + d]; if (once && j >= 0 && j < i && (WORLD || vis[j])) continue;
+          const [a, b] = DIR_EDGE[d]; const cx = X(i), cy = Y(i);
+          g.moveTo(cx + CORNERS[a][0] * r, cy + CORNERS[a][1] * r); g.lineTo(cx + CORNERS[b][0] * r, cy + CORNERS[b][1] * r);
+        }
+      };
+      const byColor = () => {
+        const byC = new Map();
+        const add = (E) => { for (let q = 0; q < E.length; q += 2) { const i = E[q]; if (!WORLD && !vis[i]) continue; const c = provColor.get(provOf[i]); let a = byC.get(c); if (!a) byC.set(c, (a = [])); a.push(i, E[q + 1]); } };
+        add(provE); add(natE); return byC;
+      };
+      let bands, provP, natP;
+      if (WORLD) {
+        const key = t.toFixed(4);
+        bands = BORDER_CACHE.bands.get(key);
+        if (!bands) {
+          bands = [];
+          for (const [c, arr] of byColor()) { const wide = new Path2D(), thin = new Path2D(); bandPath(wide, arr, Math.min(0.95, t * 1.9)); bandPath(thin, arr, t); bands.push([c, wide, thin]); }
+          BORDER_CACHE.bands.set(key, bands);
+          if (BORDER_CACHE.bands.size > 6) BORDER_CACHE.bands.delete(BORDER_CACHE.bands.keys().next().value);
+        }
+        if (!BORDER_CACHE.prov) { BORDER_CACHE.prov = new Path2D(); linePath(BORDER_CACHE.prov, provE, true); BORDER_CACHE.nat = new Path2D(); linePath(BORDER_CACHE.nat, natE, false); }
+        provP = BORDER_CACHE.prov; natP = BORDER_CACHE.nat;
+        ctx.save(); ctx.transform(k, 0, 0, k, -ox * k, -oy * k);
+      } else {
+        bands = [];
+        for (const [c, arr] of byColor()) bands.push([c, (g) => bandPath(g, arr, Math.min(0.95, t * 1.9)), (g) => bandPath(g, arr, t)]);
+      }
+      // 线宽、虚线按屏幕像素给出；世界坐标下除以 k
+      const u = WORLD ? 1 / k : 1;
+      const fillP = (p) => { if (typeof p === 'function') { ctx.beginPath(); p(ctx); ctx.fill(); } else ctx.fill(p); };
+      const strokeP = (p) => { if (p) ctx.stroke(p); else ctx.stroke(); };
+      for (const [c, wide, thin] of bands) {
+        ctx.fillStyle = c; ctx.globalAlpha = bandA * 0.35; fillP(wide);
+        ctx.globalAlpha = bandA; fillP(thin);
       }
       ctx.globalAlpha = 1;
-      const lines = (arr, once) => {
-        ctx.beginPath();
-        for (let q = 0; q < arr.length; q += 2) {
-          const i = arr[q], d = arr[q + 1]; if (!vis[i]) continue;
-          const j = nb[i * 6 + d]; if (once && j < i && vis[j]) continue;
-          const [a, b] = DIR_EDGE[d]; const cx = (map.cx[i] - ox) * k, cy = (map.cy[i] - oy) * k, r = s * k;
-          ctx.moveTo(cx + CORNERS[a][0] * r, cy + CORNERS[a][1] * r); ctx.lineTo(cx + CORNERS[b][0] * r, cy + CORNERS[b][1] * r);
-        }
-      };
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      lines(provE, true);
-      ctx.strokeStyle = 'rgba(15,10,5,0.55)'; ctx.lineWidth = clamp(Rpx * 0.09, 0.8, 2.2); ctx.stroke();
-      if (Rpx >= 4) { ctx.setLineDash([clamp(Rpx * 0.35, 2, 9), clamp(Rpx * 0.25, 2, 6)]); ctx.strokeStyle = 'rgba(255,236,190,0.55)'; ctx.lineWidth = clamp(Rpx * 0.04, 0.6, 1.3); ctx.stroke(); ctx.setLineDash([]); }
-      lines(natE, false);
-      ctx.strokeStyle = 'rgba(255,200,90,0.22)'; ctx.lineWidth = clamp(Rpx * 0.4, 3, 9); ctx.stroke();
-      ctx.strokeStyle = 'rgba(30,20,6,0.6)'; ctx.lineWidth = clamp(Rpx * 0.16, 1.8, 4.5); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,232,160,0.85)'; ctx.lineWidth = clamp(Rpx * 0.08, 1.2, 3); ctx.stroke();
+      if (!WORLD) { ctx.beginPath(); linePath(ctx, provE, true); }
+      ctx.strokeStyle = 'rgba(15,10,5,0.55)'; ctx.lineWidth = clamp(Rpx * 0.09, 0.8, 2.2) * u; strokeP(provP);
+      if (Rpx >= 4) { ctx.setLineDash([clamp(Rpx * 0.35, 2, 9) * u, clamp(Rpx * 0.25, 2, 6) * u]); ctx.strokeStyle = 'rgba(255,236,190,0.55)'; ctx.lineWidth = clamp(Rpx * 0.04, 0.6, 1.3) * u; strokeP(provP); ctx.setLineDash([]); }
+      if (!WORLD) { ctx.beginPath(); linePath(ctx, natE, false); }
+      ctx.strokeStyle = 'rgba(255,200,90,0.22)'; ctx.lineWidth = clamp(Rpx * 0.4, 3, 9) * u; strokeP(natP);
+      ctx.strokeStyle = 'rgba(30,20,6,0.6)'; ctx.lineWidth = clamp(Rpx * 0.16, 1.8, 4.5) * u; strokeP(natP);
+      ctx.strokeStyle = 'rgba(255,232,160,0.85)'; ctx.lineWidth = clamp(Rpx * 0.08, 1.2, 3) * u; strokeP(natP);
+      if (WORLD) ctx.restore();
     },
   };
 

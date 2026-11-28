@@ -5,7 +5,7 @@ import path from 'node:path';
 import Papa from 'papaparse';
 import shapefile from 'shapefile';
 
-import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, writeLayer, roundArr } from '../lib/grid.mjs';
+import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, writeLayer, roundArr, snapHexToCounty } from '../lib/grid.mjs';
 
 const RAW = path.join(ROOT, 'raw/energy');
 const TODAY = '2026-11-26';
@@ -70,7 +70,9 @@ function place(lon, lat, allowOffshore = false) {
   const h0 = hexOfLonLat(lon, lat);
   const ad = countyOf(lon, lat, h0);
   if (ad) {
-    const hex = h0 >= 0 && g.hexes[h0].land ? h0 : landHexOfLonLat(lon, lat, 3);
+    // 按所属县吸附落格：边界附近的厂/界河电站不落进邻省主导的格（如安阳电厂→河北磁县格）
+    const h1 = h0 >= 0 && g.hexes[h0].land ? h0 : landHexOfLonLat(lon, lat, 3);
+    const hex = h1 >= 0 ? snapHexToCounty(lon, lat, String(ad), h1) : h1;
     return hex >= 0 ? { hex, county: ad, prov: C.byAdcode[ad].prov } : null;
   }
   if (!allowOffshore || !SEA_BOXES.some(([a, b, c, d]) => lon >= a && lon <= c && lat >= b && lat <= d)) return null;

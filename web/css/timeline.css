@@ -1,0 +1,34 @@
+/* 时间对比条（timeline.js）：地图顶部居中；手机上横跨顶部、可换行 */
+#tl-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px; max-width: calc(100% - 24px); font: 12.5px var(--serif); color: var(--ink); }
+#tl-bar[hidden] { display: none; }
+#tl-bar button { font: inherit; cursor: pointer; }
+#tl-bar .tl-play { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 1px solid var(--gold); background: linear-gradient(#5a4a24, #3a2f15); color: var(--gold-bright); font-size: 13px; line-height: 1; padding: 0; }
+#tl-bar .tl-play:hover { filter: brightness(1.15); }
+#tl-bar .tl-years { display: flex; flex-direction: column; min-width: 180px; flex: 1 1 200px; }
+#tl-bar .tl-range { width: 100%; margin: 0; accent-color: var(--gold); }
+#tl-bar .tl-ticks { display: flex; justify-content: space-between; margin-top: 1px; }
+#tl-bar .tl-ticks button { all: unset; cursor: pointer; padding: 1px 3px; border-radius: 3px; color: var(--ink-dim); font: 11.5px var(--sans); font-variant-numeric: tabular-nums; }
+#tl-bar .tl-ticks button.on { color: var(--gold-bright); font-weight: 700; background: rgba(236, 208, 142, 0.14); }
+#tl-bar .tl-ticks button.base { color: #9bbde0; text-decoration: underline; text-underline-offset: 2px; }
+#tl-bar .tl-seg { display: inline-flex; border: 1px solid rgba(201, 164, 92, 0.45); border-radius: 5px; overflow: hidden; flex: none; }
+#tl-bar .tl-seg button { border: 0; padding: 4px 9px; background: rgba(0, 0, 0, 0.3); color: var(--ink-dim); }
+#tl-bar .tl-seg button + button { border-left: 1px solid rgba(201, 164, 92, 0.3); }
+#tl-bar .tl-seg button.on { background: linear-gradient(#5a4a24, #3a2f15); color: var(--gold-bright); }
+#tl-bar .tl-base { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-dim); flex: none; }
+#tl-bar .tl-base[hidden] { display: none; }
+#tl-bar .tl-base select { background: #1a2838; color: var(--ink); border: 1px solid rgba(201, 164, 92, 0.45); border-radius: 4px; padding: 2px 4px; font: 12px var(--sans); }
+/* 悬停提示里的分年份表 */
+.tl-tt { margin-top: 3px; display: grid; gap: 1px; font-size: 11.5px; }
+.tl-tr { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-dim); }
+.tl-tr b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tl-tr.on, .tl-tr.on b { color: var(--gold-bright); }
+.tl-tr.base span { color: #9bbde0; }
+.tl-ch { margin-top: 3px; font-size: 11.5px; color: var(--ink-dim); }
+.tl-ch b { color: var(--ink); }
+/* 中等宽度：让出左上角的声明条 */
+@media (max-width: 1400px) and (min-width: 721px) { #tl-bar { top: 64px; } }
+@media (max-width: 720px) {
+  #tl-bar { top: 6px; left: 54px; right: 6px; transform: none; /* 左上角让给小地图开关 */ max-width: none; padding: 6px 8px; gap: 5px 8px; font-size: 12px; }
+  #tl-bar .tl-years { min-width: 140px; }
+  #tl-bar .tl-seg button { padding: 4px 7px; }
+}

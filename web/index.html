@@ -22,6 +22,12 @@
 <meta name="twitter:description" content="把中国真实公开数据统一到 25 km 六边形网格上，用《文明》的语言来看。">
 <meta name="twitter:image" content="https://chinacivmap.com/og.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 1.5 28.6 8.75v14.5L16 30.5 3.4 23.25V8.75z%22 fill=%22%232a4d8f%22 stroke=%22%23c9a45c%22 stroke-width=%222%22/%3E%3Cpath d=%22M16 9l2.1 4.6 5 .5-3.8 3.4 1.1 4.9L16 19.9l-4.4 2.5 1.1-4.9-3.8-3.4 5-.5z%22 fill=%22%23ecd08e%22/%3E%3C/svg%3E">
+<!-- 首屏数据与脚本提前并行下载（否则要等模块链逐级加载完才开始请求） -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="preload" href="data/grid.json" as="fetch" crossorigin>
+<link rel="preload" href="data/manifest.json" as="fetch" crossorigin>
+<link rel="preload" href="data/layers/terrain.json" as="fetch" crossorigin>
+<link rel="preload" href="data/layers/civ.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="css/toolbar.css">
 </head>

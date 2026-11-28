@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { XMLParser } from 'fast-xml-parser';
 import * as shapefile from 'shapefile';
-import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, writeLayer, roundArr, project, neighbors } from '../lib/grid.mjs';
+import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, writeLayer, roundArr, project, neighbors, placeLonLat, snapHexToCounty, countyOfLonLat } from '../lib/grid.mjs';
 import { RAW, rawPath, haveRaw, readRaw, writeRaw, parsePoint, qid, stripWiki, wikiLinks, safeName, wikiPageInfo } from './culture-util.mjs';
 import { parseWikitables } from './culture-wikitable.mjs';
 
@@ -118,7 +118,12 @@ function distKm(lon1, lat1, lon2, lat2) {
   const [x1, y1] = project(lon1, lat1), [x2, y2] = project(lon2, lat2);
   return Math.hypot(x1 - x2, y1 - y2) / 1000;
 }
-function hexOf(lon, lat) { let h = hexOfLonLat(lon, lat); if (h < 0 || !G.hexes[h].land) { const l = landHexOfLonLat(lon, lat); if (l >= 0) h = l; } return h; }
+// 点 → 格：原格（海上点退回最近陆地格），再按县界多边形判县、吸附到本县/同市/同省主导的格
+// （边界附近的点不再落进邻省主导的格，如岳阳楼→湖北监利格、南浔古镇→江苏吴中格）
+const _hexOfMemo = new Map();
+// 几何原格（不吸附）：只给 coordOk 这类「坐标是否在期望单位附近」的容差判断用
+function hexRaw(lon, lat) { let h = hexOfLonLat(lon, lat); if (h < 0 || !G.hexes[h].land) { const l = landHexOfLonLat(lon, lat); if (l >= 0) h = l; } return h; }
+function hexOf(lon, lat) { const k = lon + ',' + lat; let h = _hexOfMemo.get(k); if (h === undefined) { h = placeLonLat(lon, lat).hex; _hexOfMemo.set(k, h); } return h; }
 // 名录里属于某省的点若落在别省主导的格（coordOk 容许一圈邻格），挪到最近的本省格中心（如珠江口中华白海豚保护区的 OSM 中心落在香港）
 function snapToProv(c, prov) {
   const h = hexOf(c.lon, c.lat); if (h < 0 || !prov || G.hexes[h].prov === prov) return c;
@@ -130,7 +135,7 @@ function snapToProv(c, prov) {
 // 坐标是否落在期望的行政单位附近
 function coordOk(lon, lat, { prov, city, county }) {
   if (lon == null || lat == null) return false;
-  const h = hexOf(lon, lat); if (h < 0) return false;
+  const h = hexRaw(lon, lat); if (h < 0) return false;
   const hx = G.hexes[h];
   if (county) {
     const u = C.byAdcode[county];
@@ -273,8 +278,11 @@ for (const k of ['whs', 'whsCultural', 'whsNatural', 'wenbao', 'wenbaoEarly', 'a
 const countyCnt = {}; // field -> {adcode: n}
 const bumpCounty = (field, code, v = 1) => { if (!code) return; (countyCnt[field] ||= {}); countyCnt[field][code] = (countyCnt[field][code] || 0) + v; };
 function addPoint(kind, name, lon, lat, props = {}, countyHint = null) {
-  const hex = hexOf(lon, lat);
-  const county = countyHint || (hex >= 0 ? countyOfPoint(lon, lat, hex) : null);
+  let hex = hexOf(lon, lat);
+  // 名录给了县（countyHint）时按名录县吸附；否则用县界多边形判县（海上/界外点退回格内最近县）
+  if (countyHint && C.byAdcode[countyHint]) hex = snapHexToCounty(lon, lat, String(countyHint), hex);
+  const pipCounty = countyHint ? null : countyOfLonLat(lon, lat, hexOfLonLat(lon, lat), false);
+  const county = countyHint || (pipCounty ? +pipCounty : (hex >= 0 ? countyOfPoint(lon, lat, hex) : null));
   const p = { kind, name, lon: +lon.toFixed(5), lat: +lat.toFixed(5), hex, props };
   if (county) p.county = county;
   points.push(p);

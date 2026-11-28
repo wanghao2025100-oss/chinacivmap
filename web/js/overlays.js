@@ -26,6 +26,7 @@ const LAYER_DEFS = [
   { key: 'wonders', label: '奇观', icon: '🏯', default: true },
   { key: 'tradeRoutes', label: '贸易路线', icon: '🐫', default: false, available: false, note: '暂无城市之间的货运 / 客流起讫（OD）数据，所以不画贸易路线，也不编造流向。' },
   { key: 'resources', label: '资源', icon: '💎', default: true },
+  { key: 'placeNames', label: '地名（随缩放）', icon: '🏷️', default: true, desc: '放大到地级市、区县尺度时显示地名' },
 ];
 const LAYER_ON = Object.fromEntries(LAYER_DEFS.map((d) => [d.key, d.default && d.available !== false]));
 const lay = (k) => !!LAYER_ON[k];
@@ -138,6 +139,7 @@ let LABELS = [];
 let OBST = []; // 标记（城市星/点）占位框：标签不压在别的城市标记上
 function pushLabel(text, x, y, prio, { size = 12, color = '#f3ead2', dy = 0, weight = 600, serif = true, mr = 0, plate = false } = {}) { LABELS.push({ text, x, y: y + dy, ax: x, ay: y, mr, prio, size, color, weight, serif, plate }); }
 function pushObstacle(x, y, r) { OBST.push([x - r, y - r, x + r, y + r]); }
+let LAST_LABELS = null; // 最近一次 drawLabels 放下的标签框（离屏缓存坐标）与 k / ox / oy
 function drawLabels(ctx, map) {
   LABELS.sort((a, b) => a.prio - b.prio);
   const boxes = []; const cell = 64; const grid = new Map();
@@ -148,6 +150,7 @@ function drawLabels(ctx, map) {
   };
   const add = (b) => { const gx0 = Math.floor(b[0] / cell), gx1 = Math.floor(b[2] / cell), gy0 = Math.floor(b[1] / cell), gy1 = Math.floor(b[3] / cell); for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) { const k = gx + ',' + gy; let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(b); } };
   for (const o of OBST) add(o);
+  LAST_LABELS = { boxes, obst: OBST, k: map.k, ox: map.ox, oy: map.oy };
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   let n = 0;
   for (const L of LABELS) {
@@ -185,6 +188,8 @@ function drawLabels(ctx, map) {
 export async function install(app) {
   APP = app; STORE = app.store; MAP = app.map;
   app.mapLayers = makeMapLayers();
+  // 叠加层标签与点要素占位（离屏缓存坐标），供 labels 模块避让
+  app.overlayLabels = () => (LAST_LABELS ? { boxes: LAST_LABELS.boxes.concat(LAST_LABELS.obst), k: LAST_LABELS.k, ox: LAST_LABELS.ox, oy: LAST_LABELS.oy } : null);
   if (!document.getElementById('css-lenses')) { const l = document.createElement('link'); l.id = 'css-lenses'; l.rel = 'stylesheet'; l.href = 'css/lenses.css'; document.head.appendChild(l); }
   await Promise.all(['civ', 'terrain'].map((id) => STORE.layer(id)));
   const g = STORE.grid, civ = STORE.layers.civ;

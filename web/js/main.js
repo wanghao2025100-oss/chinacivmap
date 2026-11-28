@@ -8,7 +8,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const state = { lens: null, map: null, panelHex: -1 };
 // 按顺序安装的功能模块（web/js/<name>.js）
-const MODULES = ['tiles', 'civlenses', 'overlays', 'banners', 'cityview', 'provview', 'advisors', 'explorer', 'rankings', 'daily', 'help', 'toolbar', 'minimap', 'southsea', 'urlstate'];
+const MODULES = ['tiles', 'civlenses', 'overlays', 'banners', 'labels', 'cityview', 'provview', 'advisors', 'explorer', 'rankings', 'timeline', 'daily', 'help', 'toolbar', 'minimap', 'southsea', 'urlstate'];
 const mods = {};
 const FOLD = new Set(['城市', '探索', '排行']);
 const TOP_ICONS = { 顾问: '🏛', 城市: '🏙', 探索: '🧭', 省份: '🗺' };
@@ -55,6 +55,8 @@ export const app = {
 };
 
 async function boot() {
+  // 功能模块先并行下载（安装仍按顺序）：原来逐个 import + install，模块请求排成一长串
+  const modP = MODULES.map((name) => import(`./${name}.js`).catch((e) => e));
   await store.init();
   bindStore(store);
   // 尚未被精选视角覆盖的数值字段：自动生成视角（按图层分组）
@@ -76,7 +78,7 @@ async function boot() {
   map.onHover = onHover; map.onClick = onClick;
   // 功能模块：每个模块 export async function install(app)，各自只改自己的文件
   for (const name of MODULES) {
-    try { const mod = await import(`./${name}.js`); mods[name] = mod; if (mod.install) await mod.install(app); }
+    try { const mod = await modP[MODULES.indexOf(name)]; if (mod instanceof Error) throw mod; mods[name] = mod; if (mod.install) await mod.install(app); }
     catch (e) { console.warn('module', name, 'failed', e); }
   }
   // 宗教相关视角默认隐藏（prefs.religion；「图层」里可打开）
@@ -104,7 +106,7 @@ async function setLens(L) {
   $('#legend .lens-err')?.remove();
   markLens(L);
   document.body.classList.add('lens-loading');
-  try { await Promise.all((L.layers || []).map((id) => store.layer(id))); }
+  try { await Promise.all((L.layers || []).map((id) => store.layer(id))); if (L.prepare) await L.prepare(store); } // prepare：按需载入的额外数据（如时间对比视角的 table.json）
   catch (e) {
     console.warn('lens load failed', L.id, e);
     if (seq !== lensSeq) return;

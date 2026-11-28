@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as cheerio from 'cheerio';
-import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, allocateCountyValues, writeLayer, roundArr } from '../lib/grid.mjs';
+import { ROOT, loadGrid, loadCounties, hexOfLonLat, landHexOfLonLat, allocateCountyValues, writeLayer, roundArr, snapHexToCounty } from '../lib/grid.mjs';
 import { rawPath, parsePoint, RAW } from './science-util.mjs';
 import { readMoeList, geocodeUniv, loadWikidataUniv, loadOsmUniv, loadNominatim, provCode, resolveLoc, cityCenterInfo, adminOf, nominatimOk } from './science-geo.mjs';
 import * as S from './science-sets.mjs';
@@ -25,6 +25,8 @@ function placePoint(lon, lat) {
   const a = adminOf(lon, lat);
   const county = a?.county ?? G.hexes[hex].county ?? null;
   const cu = county ? C.byAdcode[county] : null;
+  // 边界附近的点按所属县吸附到本县（或同市/同省）主导的格，避免落进邻省主导的格（如南京信息工程大学→安徽来安格）
+  if (cu) hex = snapHexToCounty(lon, lat, county, hex);
   return { hex, county, city: a?.city ?? (cu ? cu.city : G.hexes[hex].city), prov: a?.prov ?? (cu ? cu.prov : G.hexes[hex].prov) };
 }
 // 城市中心兜底：坐标经 adminOf 复核在本市内；市/县归属直接用目标市（不靠最近陆地格反查）
@@ -32,7 +34,8 @@ function placeCity(cad, countyAd) {
   const cc = cityCenterInfo(cad, countyAd); if (!cc) return null;
   const pl = placePoint(cc.lon, cc.lat); if (!pl) return null;
   const county = cc.county && C.byAdcode[cc.county]?.city === cad ? cc.county : (pl.city === cad ? pl.county : null);
-  return { lon: cc.lon, lat: cc.lat, ...pl, county, city: cad, prov: C.cities[cad]?.prov ?? pl.prov };
+  const hex = county && county !== pl.county ? snapHexToCounty(cc.lon, cc.lat, county, pl.hex) : pl.hex;
+  return { lon: cc.lon, lat: cc.lat, ...pl, hex, county, city: cad, prov: C.cities[cad]?.prov ?? pl.prov };
 }
 
 // ---------------- 1. 高校 ----------------

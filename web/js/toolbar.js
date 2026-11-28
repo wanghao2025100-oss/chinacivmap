@@ -35,10 +35,12 @@ const GROUPS = [
   { id: 'daily', name: '日常生活', icon: '🏠', ids: ['eco:transport', 'env:pm25', 'env:climate', 'auto:livelihood.doctorsPer1k', 'auto:livelihood.lifeExp', 'auto:livelihood.amenityIndex'] },
   { id: 'faith', name: '信仰', icon: '🛐', ids: ['civ:faith', 'auto:religion.sites', 'auto:religion.believersEst'] },
   { id: 'hazard', name: '灾害', icon: '⚠️', ids: ['env:hazard', 'auto:hazards.eqMaxMag', 'auto:hazards.tcPerYear', 'auto:hazards.floodFrac100'] },
+  { id: 'time', name: '时间对比', icon: '⏳', ids: ['time:pop', 'time:gdp'] },
   { id: 'land', name: '土地', icon: '🌲', ids: ['auto:terrain.lcTree', 'auto:terrain.lcCrop', 'auto:terrain.lcBuilt', 'auto:terrain.elevMean', 'eco:energy', 'eco:mining', 'auto:agriculture.grain'] },
 ];
 // 每个视角的图标、色带（选择卡底部色条用，计算过的视角改用真实色带）、短名、高低含义
 const META = {
+  'time:pop': { icon: '⏳', short: '人口变化', pal: 'magma' }, 'time:gdp': { icon: '📈', short: 'GDP 变化', pal: 'gold', better: 1 },
   'civ:terrain': { icon: '⛰️', short: '地形', strip: ['#2d6d97', '#5f8f3a', '#a39a4c', '#d6c286', '#8a7a64', '#e4eaee'] },
   'civ:resource': { icon: '⛏️', strip: ['#e0604c', '#b07cd8', '#7ec46a'] },
   admin: { icon: '🏳️', strip: ['#e8b64c', '#5fb3d9', '#e0604c', '#7ec46a', '#b07cd8'] },
