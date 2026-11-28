@@ -26,6 +26,8 @@ It is a Chinese counterpart of Andrej Karpathy's [USA Civilization](https://karp
 |---|---|
 | ![Place names](screenshots/labels-hangzhou.png) | ![Timeline](screenshots/timeline-population.png) |
 
+▶ [Watch the full-quality demo video (MP4, 1280×720, 14 s)](screenshots/demo.mp4)
+
 What you can do on the site:
 
 - Pan / zoom the national map; click a city for its city screen (citizens, districts, economy, workforce), click land for its province.
@@ -128,6 +130,8 @@ The repository is about 95 MB, mostly JSON data (`data/` ≈ 47 MB, `web/data/` 
 | 放大后的区县地名（杭州一带） | 时间对比（区县人口变化率，2020 → 2025） |
 |---|---|
 | ![地名](screenshots/labels-hangzhou.png) | ![时间对比](screenshots/timeline-population.png) |
+
+▶ [观看高清演示视频（MP4，1280×720，14 秒）](screenshots/demo.mp4)
 
 网站上可以：
 
