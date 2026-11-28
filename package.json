@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "serve": "node serve.mjs"
+    "serve": "node serve.mjs",
+    "build": "node scripts/build-web.mjs",
+    "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
     "adm-zip": "^0.6.1",

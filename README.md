@@ -91,7 +91,7 @@ node pipeline/90-bundle.mjs && node pipeline/92-sources.mjs
 - **Front end:** plain HTML, CSS and JavaScript ES modules — no framework, no bundler. The map is drawn with the Canvas 2D API (procedurally painted terrain tiles, banners and overlays). Self-hosted Noto Serif SC subset font.
 - **Data pipeline:** Node.js scripts (`pipeline/`), using `shapefile`, `geotiff`, `cheerio`, `papaparse`, `adm-zip`, `pinyin-pro`, `opencc-js`, `subset-font`.
 - **Projection & grid:** Albers equal-area conic (25°N / 47°N), axial hex coordinates (`lib/grid.mjs`).
-- **Hosting:** any static host (the live site uses Cloudflare Pages).
+- **Hosting:** any static host (the live site uses Cloudflare Pages). Before publishing, `npm run build` copies `web/` to `dist/site/`, stamps every js / css / data / font reference with `?v=<git short hash>` and writes cache headers (pages revalidate, versioned assets cache for a year). `npm run deploy` builds and deploys to Vercel and Cloudflare Pages.
 
 ### Repository size and Git LFS
 
@@ -194,7 +194,7 @@ node pipeline/90-bundle.mjs && node pipeline/92-sources.mjs
 - **前端**：原生 HTML、CSS、JavaScript ES 模块，不用框架、不用打包工具。地图用 Canvas 2D 绘制（程序化手绘地块、城市横幅、叠加层）。自托管 Noto Serif SC 子集字体。
 - **数据管线**：Node.js 脚本（`pipeline/`），用到 `shapefile`、`geotiff`、`cheerio`、`papaparse`、`adm-zip`、`pinyin-pro`、`opencc-js`、`subset-font`。
 - **投影与网格**：Albers 等积圆锥投影（标准纬线 25°N / 47°N），轴向六边形坐标（`lib/grid.mjs`）。
-- **部署**：任意静态托管均可（线上站点使用 Cloudflare Pages）。
+- **部署**：任意静态托管均可（线上站点使用 Cloudflare Pages）。发布前用 `npm run build` 把 `web/` 构建到 `dist/site/`：自动用 git 短哈希生成版本号，给所有 js / css / 数据 / 字体引用加 `?v=版本号`，并生成缓存头（页面每次确认，带版本号的资源长缓存）。`npm run deploy` 构建并部署到 Vercel 与 Cloudflare Pages。
 
 ### 仓库体积与 Git LFS
 

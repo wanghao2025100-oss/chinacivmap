@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
+// SITE_ROOT=dist/site 可预览构建产物（带版本号）；缺省为 web/
+const ROOT = process.env.SITE_ROOT ? path.resolve(process.env.SITE_ROOT) : path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const PORT = +(process.argv[2] || process.env.PORT || 5178);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 
