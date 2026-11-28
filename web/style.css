@@ -181,11 +181,31 @@ body.lens-loading #legend .lg-name::after { content: ' · ' var(--loading-text, 
 #topbar.fit-4 .topbtn .tb-l, #topbar.fit-4 .brand .bt { display: none; }
 #topbar.fit-4 .topbtn { padding: 0 8px; }
 #topbar.fit-4 .search-wrap { flex-basis: 170px; }
-#topbar.fit-5 .search-wrap { flex: none; min-width: 0; width: 30px; }
-#topbar.fit-5 .search-wrap input, #topbar.fit-5 .search-wrap .s-kbd { display: none; }
-#topbar.fit-5 .search-wrap .s-ic { margin: 0 auto; cursor: text; }
-#topbar.fit-5 .search-wrap:focus-within { position: absolute; left: 8px; right: 8px; top: 50%; transform: translateY(-50%); width: auto; z-index: 5; background: #131e2a; }
-#topbar.fit-5 .search-wrap:focus-within input { display: block; }
+/* fit-5：搜索框收成放大镜。输入框不能 display:none（那样无法获得焦点），只把宽度、透明度收成 0；
+   点放大镜 → topfit.js 聚焦输入框并加 .open，搜索框铺满顶栏；失焦 / Esc / 点外部时收起 */
+#topbar.fit-5 .search-wrap { flex: none; min-width: 0 !important; width: 30px; cursor: pointer; }
+#topbar.fit-5 .search-wrap input { flex: 0 0 0; width: 0; min-width: 0; padding: 0; opacity: 0; }
+#topbar.fit-5 .search-wrap .s-kbd { display: none; }
+#topbar.fit-5 .search-wrap .s-ic { margin: 0 auto; }
+#topbar.fit-5 .search-wrap.open { position: absolute; left: 8px; right: 8px; top: 50%; transform: translateY(-50%); width: auto; z-index: 5; background: #131e2a; cursor: text; }
+#topbar.fit-5 .search-wrap.open .s-ic { margin: 0 4px 0 10px; }
+#topbar.fit-5 .search-wrap.open input { flex: 1; width: auto; padding: 0 4px; opacity: 1; }
+/* fit-5：产出芯片收成一颗「产出」按钮，点开后整排芯片在顶栏下方横向展示 */
+#btn-yields { display: none; order: 2; flex: none; }
+#topbar.fit-5 #btn-yields { display: inline-flex; }
+#topbar.fit-5 #yields { display: none; }
+#topbar.fit-5.yields-open #yields { display: flex; position: absolute; left: 0; right: 0; top: 100%; z-index: 9; padding: 4px 8px; gap: 2px; background: linear-gradient(#1c2b3b, #131e2a); border-bottom: 1px solid var(--gold); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); -webkit-mask-image: none; mask-image: none; }
+#topbar.fit-5.yields-open #btn-yields { background: linear-gradient(#5a4a24, #3a2f15); border-color: var(--gold-bright); }
+#topbar.fit-5 .top-actions { gap: 1px; }
+#topbar.fit-5 .tb-scroll { gap: 4px; padding: 0 5px; }
+#topbar.fit-5 .top-actions .topbtn, #topbar.fit-5 #btn-yields { padding: 0 4px !important; }
+/* 特窄屏（≈320px）：再放不下就隐藏国旗 */
+#topbar.fit-6 .brand { display: none; }
+#topbar.fit-6 .top-actions .topbtn, #topbar.fit-6 #btn-yields { padding: 0 3px !important; }
+#topbar.fit-6 .top-actions .icon-btn { width: 22px; height: 22px; }
+#topbar.fit-5 .adv-topbtn { padding: 0 7px; }
+#topbar.fit-6 .adv-topbtn { padding: 0 5px; }
+#topbar.fit-5 .top-actions .icon-btn { width: 24px; }
 
 /* ---------- 手机 ---------- */
 @media (max-width: 720px) {
@@ -241,3 +261,5 @@ html:not([lang="zh-CN"]) .disc-zh { display: block; margin-top: 2px; font-size: 
 /* 多语言：非汉字圈语言取消为汉字设计的字距（俄文 / 拉丁字母被拉散），语言菜单的 hidden 生效 */
 html:is([lang="en"], [lang="es"], [lang="fr"], [lang="ru"]) body * { letter-spacing: normal !important; }
 .lang-menu[hidden] { display: none !important; }
+/* 手机上展开产出条时，免责声明随之下移，不被遮住 */
+body:has(#topbar.yields-open) #disclaimer { transform: translateY(44px); }
