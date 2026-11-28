@@ -147,7 +147,7 @@ const SRC_ZH = { 'hb-appendix': t('《湖北统计年鉴2025》附录（转载�
 function srcZh(src) {
   const m = /（([^）]*)）\s*$/.exec(src || ''); if (!m) return esc(src || '');
   // 括号里的来源说明（如「2025 年末常住人口，统计公报」「gotohui」）来自 civ.json，按数据词条翻译
-  const k = m[1]; const tx = SRC_ZH[k] || (k.startsWith('wiki:') ? t('维基百科「{a}」', { a: dn(k.slice(5)) }) : t(k.replace(/，?低置信度/, '')));
+  const k = m[1]; const tx = SRC_ZH[k] || (!isZh && srcNote(k)) || (k.startsWith('wiki:') ? t('维基百科「{a}」', { a: dn(k.slice(5)) }) : t(k.replace(/，?低置信度/, '')));
   return `<span title="${esc(src)}">${esc(tx)}</span>`;
 }
 // 推算的 GDP：保留 3 位有效数字并加「估」（推算口径放在 title）
@@ -168,6 +168,118 @@ function kindName(c) {
 // 句中用的简称：中文去掉「市 / 自治州…」后缀；其他语言用完整译名
 const shortName = (n) => (!isZh ? pn(n) : (n.length > 3 ? n.replace(/(特别行政区|自治州|地区|市|盟)$/, '') : n.replace(/市$/, '')) || n);
 const provColor = (ad) => { try { return app.provColor?.(ad) || app.tiles?.provColor?.(ad) || '#c9a45c'; } catch { return '#c9a45c'; } };
+
+// ================= 数据里的中文句子 → 可翻译词条 =================
+// civ.json 的证据 / 规则 / 来源是中文原文（唯一来源）。简体中文原样返回；其他语言按固定句式拆成带占位符的词条，
+// 专有名词（企业、景点、集群）走 dn()，地名走 pn()，别称走 t()；认不出的句子整句交给 t()（缺译时显示中文）。
+// 也供 provview.js 使用（export）。
+const numOf = (s) => +String(s).replace(/,/g, '');
+const wanU = (s, unit) => fmt(numOf(s) * 1e4, unit); // 「59,485 万吨」→ 按当前语言换算数量级
+const yiU = (s, unit) => fmt(numOf(s) * 1e8, unit);
+const nameList = (s) => String(s).split('、').map(dn).join(t('、'));
+// 「义乌市·小商品之都」：地名 + 别称
+function nick(s) { const m = /^(.+?[市县区旗盟州])·(.+)$/.exec(s); return m ? pn(m[1]) + '·' + t(m[2]) : t(s); }
+export const nickText = (s) => (s == null ? '' : isZh ? String(s) : nick(String(s)));
+// 「名单（甲、乙等）」：带「等」与不带两种句式
+const listParen = (m, withEtc, without) => (m[3] ? withEtc : without);
+const EV = [
+  [/^(一线城市|新一线城市|二线城市|三线城市|四线城市|五线城市)（第一财经 (\d{4})，第 (\d+) 名）$/, (m) => t('{tier}（{src} {y}，第 {n} 名）', { tier: t(m[1]), src: t('第一财经'), y: m[2], n: m[3] })],
+  [/^世界 500 强总部 (\d+) 家(?:（(.+?)(等)?）)?$/, (m) => (!m[2] ? t('世界 500 强总部 {n} 家', { n: m[1] }) : listParen(m, t('世界 500 强总部 {n} 家（{list}等）', { n: m[1], list: nameList(m[2]) }), t('世界 500 强总部 {n} 家（{list}）', { n: m[1], list: nameList(m[2]) })))],
+  [/^全国重点寺观 (\d+) 座(?:（(.+?)(等)?）)?$/, (m) => (!m[2] ? t('全国重点寺观 {n} 座', { n: m[1] }) : listParen(m, t('全国重点寺观 {n} 座（{list}等）', { n: m[1], list: nameList(m[2]) }), t('全国重点寺观 {n} 座（{list}）', { n: m[1], list: nameList(m[2]) })))],
+  [/^全国重点文保单位 (\d+) 处$/, (m) => t('全国重点文保单位 {n} 处', { n: m[1] })],
+  [/^国家级经开区\/高新区 (\d+) 个，第二产业占比 ([\d.]+)%$/, (m) => t('国家级经开区/高新区 {n} 个，第二产业占比 {p}%', { n: m[1], p: m[2] })],
+  [/^国家级经开区\/高新区 (\d+) 个$/, (m) => t('国家级经开区/高新区 {n} 个', { n: m[1] })],
+  [/^5A 级景区 (\d+) 处$/, (m) => t('5A 级景区 {n} 处', { n: m[1] })],
+  [/^国家一级博物馆 (\d+) 座$/, (m) => t('国家一级博物馆 {n} 座', { n: m[1] })],
+  [/^国家级风景名胜区 (\d+) 处$/, (m) => t('国家级风景名胜区 {n} 处', { n: m[1] })],
+  [/^世界遗产 (\d+) 处$/, (m) => t('世界遗产 {n} 处', { n: m[1] })],
+  [/^煤电装机 ([\d.]+) GW$/, (m) => t('煤电装机 {v} GW', { v: m[1] })],
+  [/^水电装机 ([\d.]+) GW$/, (m) => t('水电装机 {v} GW', { v: m[1] })],
+  [/^制造业 A 股 (\d+) 家$/, (m) => t('制造业 A 股 {n} 家', { n: m[1] })],
+  [/^金融业 A 股 (\d+) 家$/, (m) => t('金融业 A 股 {n} 家', { n: m[1] })],
+  [/^A 股上市公司 (\d+) 家$/, (m) => t('A 股上市公司 {n} 家', { n: m[1] })],
+  [/^科创板公司 (\d+) 家$/, (m) => t('科创板公司 {n} 家', { n: m[1] })],
+  [/^国家高新区 (\d+) 个$/, (m) => t('国家高新区 {n} 个', { n: m[1] })],
+  [/^中科院院属单位 (\d+) 个$/, (m) => t('中科院院属单位 {n} 个', { n: m[1] })],
+  [/^重点实验室 (\d+) 个$/, (m) => t('重点实验室 {n} 个', { n: m[1] })],
+  [/^剧院\/艺术中心 (\d+) 座（OSM）$/, (m) => t('剧院/艺术中心 {n} 座（OSM）', { n: m[1] })],
+  [/^煤矿 (\d+) 处$/, (m) => t('煤矿 {n} 处', { n: m[1] })],
+  [/^重要矿产地 (\d+) 处$/, (m) => t('重要矿产地 {n} 处', { n: m[1] })],
+  [/^百万千瓦级常规水电站 (\d+) 座$/, (m) => t('百万千瓦级常规水电站 {n} 座', { n: m[1] })],
+  [/^知名宗教场所 (\d+) 处$/, (m) => t('知名宗教场所 {n} 处', { n: m[1] })],
+  [/^宗教场所 (\d+) 处（前 ([\d.]+)%）$/, (m) => t('宗教场所 {n} 处（前 {p}%）', { n: m[1], p: m[2] })],
+  [/^港口 (\d+) 处（transport 图层）$/, (m) => t('港口 {n} 处（transport 图层）', { n: m[1] })],
+  [/^R&D 投入强度 ([\d.]+)%$/, (m) => t('R&D 投入强度 {p}%', { p: m[1] })],
+  [/^第二产业占比 ([\d.]+)%$/, (m) => t('第二产业占比 {p}%', { p: m[1] })],
+  [/^普通高校 (\d+) 所（双一流 (\d+)）$/, (m) => t('普通高校 {n} 所（双一流 {k}）', { n: m[1], k: m[2] })],
+  [/^普通高校 (\d+) 所$/, (m) => t('普通高校 {n} 所', { n: m[1] })],
+  [/^城区常住人口 ([\d,.]+) 万（七普）$/, (m) => t('城区常住人口 {v}（七普）', { v: wanU(m[1], '人') })],
+  [/^常住人口 ([\d,.]+) 万（七普）$/, (m) => t('常住人口 {v}（七普）', { v: wanU(m[1], '人') })],
+  [/^港口货物吞吐量 ([\d,.]+) 万吨，集装箱 ([\d,.]+) 万标箱（(\d{4})）$/, (m) => t('港口货物吞吐量 {cargo}，集装箱 {teu}（{y}）', { cargo: wanU(m[1], '吨'), teu: wanU(m[2], '标箱'), y: m[3] })],
+  [/^港口货物吞吐量 ([\d,.]+) 万吨（(\d{4})）$/, (m) => t('港口货物吞吐量 {cargo}（{y}）', { cargo: wanU(m[1], '吨'), y: m[2] })],
+  [/^机场旅客吞吐量 ([\d,.]+) 万人次（(\d{4})）$/, (m) => t('机场旅客吞吐量 {v}（{y}）', { v: wanU(m[1], '人次'), y: m[2] })],
+  [/^工业增加值 ([\d,.]+) 亿元$/, (m) => t('工业增加值 {v}', { v: yiU(m[1], '元') })],
+  [/^七普(.+?)就业是全国均值的 ([\d.]+) 倍$/, (m) => t('七普{ind}就业是全国均值的 {x} 倍', { ind: t(m[1]), x: m[2] })],
+  [/^主导传统：(.+)$/, (m) => t('主导传统：{x}', { x: t(m[1]) })],
+  [/^国家先进制造业集群：(.+)$/, (m) => t('国家先进制造业集群：{list}', { list: nameList(m[1]) })],
+  [/^航空类集群：(.+?)(（公示）)?$/, (m) => t('航空类集群：{list}', { list: nameList(m[1]) }) + (m[2] ? t('（公示）') : '')],
+  [/^自贸试验区片区：(.+)$/, (m) => t('自贸试验区片区：{list}', { list: nameList(m[1]) })],
+  [/^名山：(.+)$/, (m) => t('名山：{x}', { x: nameList(m[1]) })],
+  [/^名片「(.+)」$/, (m) => t('名片「{x}」', { x: t(m[1]) })],
+  [/^名片(.+?)「(.+)」$/, (m) => t('名片{place}「{x}」', { place: pn(m[1]), x: t(m[2]) })],
+  [/^(.+?(?:省|自治区))省会$/, (m) => t('{prov}省会', { prov: pn(m[1]) })],
+  // 城市名片（specialty.evidence）
+  [/^没有一种产出达到人口份额的 ([\d.]+) 倍（本图层推导）$/, (m) => t('没有一种产出达到人口份额的 {x} 倍（本图层推导）', { x: m[1] })],
+  [/^七普就业区位商 ([\d.]+)（cities 图层，按七普行业就业区位商推导）$/, (m) => t('七普就业区位商 {x}（cities 图层，按七普行业就业区位商推导）', { x: m[1] })],
+  [/^(食物|生产力|金币|科技|文化|信仰)产出占全国 ([\d.]+)%，是人口份额（([\d.]+)%）的 ([\d.]+) 倍（本图层推导）$/, (m) => t('{y}产出占全国 {p}%，是人口份额（{q}%）的 {x} 倍（本图层推导）', { y: t(m[1]), p: m[2], q: m[3], x: m[4] })],
+];
+function evClause(s) { for (const [re, f] of EV) { const m = re.exec(s); if (m) return f(m); } return t(s); }
+// 城区证据 / 城市名片证据：「；」分隔的若干短句
+export function evText(s) { if (s == null || s === '') return ''; if (isZh) return String(s); return String(s).split('；').map((p) => evClause(p.trim())).join(t('；')); }
+// 判定规则（civ.civ.districtRules.*）：等级规则按句式，其余整句交给 t()
+export function ruleText(s) {
+  if (s == null || s === '') return ''; if (isZh) return String(s);
+  const m = /^score ≥ ([\d.]+) → 3 级；([\d.]+) ≤ score < ([\d.]+) → 2 级；其余 1 级$/.exec(s);
+  if (m) return t('score ≥ {a} → 3 级；{b} ≤ score < {c} → 2 级；其余 1 级', { a: m[1], b: m[2], c: m[3] });
+  return t(s);
+}
+// 产出点含义（civ.nation.pointMeaning.*）：金币一句带数字，按句式；其余整句交给 t()
+export function pmText(s) {
+  if (s == null || s === '') return ''; if (isZh) return String(s);
+  const m = /^1 金币 ≈ ([\d.]+) 亿元 GDP（(\d{4})；按格摊分的 GDP 合计 (\d+) 亿元，与 (\d+) 省公布值合计 (\d+) 亿元的差异来自县级摊分取整）$/.exec(s);
+  if (m) return t('1 金币 ≈ {v} GDP（{y}；按格摊分的 GDP 合计 {a}，与 {n} 省公布值合计 {b} 的差异来自县级摊分取整）', { v: yiU(m[1], '元'), y: m[2], a: yiU(m[3], '元'), n: m[4], b: yiU(m[5], '元') });
+  return t(s);
+}
+// 奇观入选规则（civ.wonders[].rule）
+const WR = [
+  [/^中国世界文化\/混合遗产，按 (\d{4}) 年维基百科浏览量（zh\+en）取前 (\d+)$/, (m) => t('中国世界文化/混合遗产，按 {y} 年维基百科浏览量（zh+en）取前 {n}', { y: m[1], n: m[2] })],
+  [/^中国世界自然遗产，按 (\d{4}) 年维基百科浏览量取前 (\d+)$/, (m) => t('中国世界自然遗产，按 {y} 年维基百科浏览量取前 {n}', { y: m[1], n: m[2] })],
+  [/^5A 级景区与国家一级博物馆（排除世界遗产），按名录所链维基条目 (\d{4}) 年浏览量取前 (\d+)$/, (m) => t('5A 级景区与国家一级博物馆（排除世界遗产），按名录所链维基条目 {y} 年浏览量取前 {n}', { y: m[1], n: m[2] })],
+  [/^Nature Index (\d{4}) Research Leaders 中国学术机构 Share (\d{4}) 前 (\d+)$/, (m) => t('Nature Index {y1} Research Leaders 中国学术机构 Share {y2} 前 {n}', { y1: m[1], y2: m[2], n: m[3] })],
+  [/^宗教建筑按 Wikidata 语言条目数（sitelinks）排名，去掉已包含在入选世界遗产奇观中者（相距 ≤([\d.]+) km 或同名），取前 (\d+)$/, (m) => t('宗教建筑按 Wikidata 语言条目数（sitelinks）排名，去掉已包含在入选世界遗产奇观中者（相距 ≤{d} km 或同名），取前 {n}', { d: m[1], n: m[2] })],
+  [/^装机容量全国前 (\d+) 的(水电站|核电站|风电基地)（不含抽水蓄能）$/, (m) => t('装机容量全国前 {n} 的{kind}（不含抽水蓄能）', { n: m[1], kind: t(m[2]) })],
+  [/^(\d{4}) 年旅客吞吐量全国第一的机场$/, (m) => t('{y} 年旅客吞吐量全国第一的机场', { y: m[1] })],
+  [/^(\d{4}) 年港口货物吞吐量全国第一$/, (m) => t('{y} 年港口货物吞吐量全国第一', { y: m[1] })],
+  [/^(\d{4}) 年港口集装箱吞吐量全国第一$/, (m) => t('{y} 年港口集装箱吞吐量全国第一', { y: m[1] })],
+];
+export function wonderRule(s) { if (s == null || s === '') return ''; if (isZh) return String(s); for (const [re, f] of WR) { const m = re.exec(s); if (m) return f(m); } return t(s); }
+// 奇观指标名（civ.wonders[].metric）：「维基浏览量 2025」→ 指标名词条 + 年份
+export function metricText(s) { if (s == null || s === '') return ''; if (isZh) return String(s); const m = /^(.+?) (\d{4})$/.exec(s); return m && !/^Nature Index/.test(s) ? t('{m} {y}', { m: t(m[1]), y: m[2] }) : t(s); }
+// 人口来源括号（civ.json cities[].pop.src 的括号部分）
+const POP_SRC = { 转引自统计公报汇编: t('转引自统计公报汇编'), 按全省余额估算: t('按全省余额估算'), 统计公报: t('统计公报') };
+function srcNote(k) {
+  let m = /^(\d{4}) 年末常住人口，(转引自统计公报汇编|按全省余额估算|统计公报)$/.exec(k);
+  if (m) return t('{y} 年末常住人口，{src}', { y: m[1], src: POP_SRC[m[2]] });
+  m = /^港澳 (\d{4}) 人口普查$/.exec(k); if (m) return t('港澳 {y} 人口普查', { y: m[1] });
+  return null;
+}
+// 人均 GDP 来源（civ.json cities[].gdpPerCap.src）
+function gpcSrc(s) {
+  if (s == null || isZh) return s ?? '';
+  let m = /^GDP\((\d{4})\) ÷ 常住人口\((\d{4})\)$/.exec(s); if (m) return t('GDP({a}) ÷ 常住人口({b})', { a: m[1], b: m[2] });
+  m = /^(.+)（官方或维基实报）$/.exec(s); if (m) return t('{f}（官方或维基实报）', { f: m[1] });
+  return t(s);
+}
 
 export async function install(a) {
   app = a; store = a.store;
@@ -522,7 +634,7 @@ function bannerSprite(c, col, dpr) {
   const name = (c.adcode === 110000 ? '★ ' : '') + (isZh ? c.name.replace(/特别行政区$/, '') : pn(c.name));
   const pop = shortPop(c.pop?.value);
   const top = sortedDistricts(c)[0];
-  const tab = c.specialty?.title ? t(c.specialty.title) : '';
+  const tab = c.specialty?.title ? nickText(c.specialty.title) : '';
   const m = document.createElement('canvas').getContext('2d');
   m.font = '700 16px "Noto Serif SC", Georgia, "Palatino Linotype", "Songti SC", serif'; const nw = m.measureText(name).width;
   m.font = '700 12px system-ui, sans-serif'; const pw = Math.max(34, m.measureText(pop).width + 14);
@@ -704,7 +816,7 @@ function headerHtml(c) {
   const sub = cos.length ? (cos.length > 6 ? t('辖 {n} 个县级单位：{list} 等', { n: cos.length, list: coList }) : t('辖 {n} 个县级单位：{list}', { n: cos.length, list: coList })) : (c.kind === 'direct-county' ? t('县级单位（由省直辖）') : '');
   const sp = c.specialty;
   const top = sortedDistricts(c)[0];
-  const badge = sp ? `<a class="cv-type" style="--dc:${DISTRICT[top?.type]?.[1] || '#8a6d34'}" ${sp.src ? `href="${esc(sp.src)}" target="_blank" rel="noopener"` : ''} title="${esc(dn(sp.evidence || ''))}${sp.derived ? esc(t('（由数据规则推导，不是公认别称）')) : ''}">${DISTRICT[top?.type]?.[0] || '★'} ${esc(t(sp.title))}<small>${sp.derived ? t('推导') : t('来源 ›')}</small></a>` : '';
+  const badge = sp ? `<a class="cv-type" style="--dc:${DISTRICT[top?.type]?.[1] || '#8a6d34'}" ${sp.src ? `href="${esc(sp.src)}" target="_blank" rel="noopener"` : ''} title="${esc(evText(sp.evidence || ''))}${sp.derived ? esc(t('（由数据规则推导，不是公认别称）')) : ''}">${DISTRICT[top?.type]?.[0] || '★'} ${esc(nickText(sp.title))}<small>${sp.derived ? t('推导') : t('来源 ›')}</small></a>` : '';
   const pop = c.pop, gdp = c.gdp;
   const gr = X('population.growth1020');
   const grHtml = isN(gr) ? `<span class="cv-gr ${gr >= 0 ? 'up' : 'down'}" title="${esc(t('七普（2020）较六普（2010）常住人口变化'))}">${gr >= 0 ? '▲' : '▼'} ${Math.abs(gr).toFixed(1)}% <small>2010→2020</small></span>` : '';
@@ -725,7 +837,7 @@ function headerHtml(c) {
     ${notes.length ? `<div class="cv-notes">${notes.map((n) => `<div>⚠ ${esc(n)}</div>`).join('')}</div>` : ''}
     <div class="cv-head2">
       <div class="cv-stat"><div class="cv-sl">${t('全市常住人口')}${yr(pop?.year)}</div><div class="cv-sv">${pop ? fmtPop(pop.value) : t('无数据')}</div><div class="cv-ss">${grHtml}${pop ? ` <span class="cv-src">${srcZh(pop.src)}${pop.est ? ` · <b class="warn">${t('估算')}</b>` : ''}${pop.scope ? `<div class="cv-scope">${esc(t(pop.scope))}</div>` : ''}</span>` : ''}</div></div>
-      <div class="cv-stat"><div class="cv-sl">${t('地区生产总值')}${yr(gdp?.year)}</div><div class="cv-sv">${gdp ? fmtGdp(gdp.value) : ns ? t('无可比数据') : t('无数据')}</div><div class="cv-ss">${gpc ? `${t('人均')} <b title="${esc(gpcO.src)}">${gpcO.est ? '≈' : ''}${fmtYuan(gpc)}</b>${gpcO.est ? '<i class="cv-est" title="' + esc(t('{src}：GDP 与人口年份不同，或 GDP 为推算值', { src: gpcO.src })) + '">' + t('估') + '</i>' : ''}${natGpc ? ` <small>${isZh ? `（全国 ${num(natGpc / 1e4, 1)} 万）` : t('（全国 {v}）', { v: fmt(natGpc, '元') })}</small>` : ''}` : ''}${gdp ? ` <span class="cv-src">${srcZh(gdp.src)}${gm.warn || gm.low ? ` · <b class="warn">${esc(gm.label)}</b>` : ''}</span>` : ''}</div></div>
+      <div class="cv-stat"><div class="cv-sl">${t('地区生产总值')}${yr(gdp?.year)}</div><div class="cv-sv">${gdp ? fmtGdp(gdp.value) : ns ? t('无可比数据') : t('无数据')}</div><div class="cv-ss">${gpc ? `${t('人均')} <b title="${esc(gpcSrc(gpcO.src))}">${gpcO.est ? '≈' : ''}${fmtYuan(gpc)}</b>${gpcO.est ? '<i class="cv-est" title="' + esc(t('{src}：GDP 与人口年份不同，或 GDP 为推算值', { src: gpcSrc(gpcO.src) })) + '">' + t('估') + '</i>' : ''}${natGpc ? ` <small>${isZh ? `（全国 ${num(natGpc / 1e4, 1)} 万）` : t('（全国 {v}）', { v: fmt(natGpc, '元') })}</small>` : ''}` : ''}${gdp ? ` <span class="cv-src">${srcZh(gdp.src)}${gm.warn || gm.low ? ` · <b class="warn">${esc(gm.label)}</b>` : ''}</span>` : ''}</div></div>
     </div>
     <div class="cv-medals">${medals.map(([l, k, n]) => `<div class="cv-medal ${!k ? 'none' : k <= 10 ? 'gold' : k <= 50 ? 'silver' : 'bronze'}" title="${esc(t('{a}：{b}', { a: l, b: k ? t('全国第 {k} / {n}', { k, n }) : t('无排名') }))}"><i>${k ? '#' + k : '—'}</i><span>${esc(l)}</span></div>`).join('')}</div>
     <div class="cv-medal-note">${t('全国地级单位中的排名（港澳台、无数据者不排）。人口按 2025 年末常住人口排名（多数转引自各市统计公报，少数按全省余额估算）；人均 GDP 优先用官方公布值。人口增长 = 七普 ÷ 六普 − 1。')}</div>
@@ -828,7 +940,7 @@ function districtsHtml(c) {
   let out = h3('districts', '⬡', t('城区'), t('{n} 个 · 按公开规则判定', { n: (c.districts || []).length }));
   const sp = c.specialty;
   const ind = grp('ind');
-  if (sp) out += `<div class="cv-lead">${t('城市名片')} <b class="cv-type-t" style="color:${DISTRICT[ds[0]?.type]?.[1] || '#ecd08e'}">「${esc(t(sp.title))}」</b>${sp.derived ? `<span class="cv-badge" title="${esc(t('由数据规则推导，不是公认别称'))}">${t('推导')}</span>` : `<span class="cv-badge ok">${t('有出处')}</span>`}：${esc(dn(sp.evidence || ''))}${sp.src ? ` · <a href="${esc(sp.src)}" target="_blank" rel="noopener">${t('来源')}</a>` : ''}${(sp.alsoKnown || []).length ? ` · ${t('又称 {list}', { list: sp.alsoKnown.map((a) => a.src ? `<a href="${esc(a.src)}" target="_blank" rel="noopener">${esc(dn(a.title))}</a>` : esc(dn(a.title))).join(t('、')) })}` : ''}</div>`;
+  if (sp) out += `<div class="cv-lead">${t('城市名片')} <b class="cv-type-t" style="color:${DISTRICT[ds[0]?.type]?.[1] || '#ecd08e'}">「${esc(nickText(sp.title))}」</b>${sp.derived ? `<span class="cv-badge" title="${esc(t('由数据规则推导，不是公认别称'))}">${t('推导')}</span>` : `<span class="cv-badge ok">${t('有出处')}</span>`}：${esc(evText(sp.evidence || ''))}${sp.src ? ` · <a href="${esc(sp.src)}" target="_blank" rel="noopener">${t('来源')}</a>` : ''}${(sp.alsoKnown || []).length ? ` · ${t('又称 {list}', { list: sp.alsoKnown.map((a) => a.src ? `<a href="${esc(a.src)}" target="_blank" rel="noopener">${esc(nickText(a.title))}</a>` : esc(nickText(a.title))).join(t('、')) })}` : ''}</div>`;
   if (ind) out += `<div class="cv-lead small">${ind.res === 'city' ? t('就业证据来自七普长表 10% 抽样就业人口（本市约 {n} 名就业者，按居住地计）。', { n: shortPop((ind.v.empSample || 0) * 10) }) : t('就业证据来自七普长表 10% 抽样就业人口——<b class="warn">本市无分市数据，区位商用全省值</b>。')}${t('区位商 ×LQ = 本地某行业就业占比 ÷ 全国占比。')}</div>`;
   if (!ds.length) out += `<div class="cv-note">${t('没有达到规则门槛的城区。')}</div>`;
   const rules = civ.civ?.districtRules?.rules || {};
@@ -845,9 +957,9 @@ function districtsHtml(c) {
     return `<div class="cv-dcard" data-cv-d="${k}" style="--dc:${col}">
       <div class="cv-dh"><span class="cv-dhex">${ic}</span><div class="cv-dn"><b>${esc(d.label ? t(d.label) : nm)}</b><span class="cv-pips" title="${esc(t('证据强度 {level} 级（得分 {score}）', { level: d.level, score: d.score }))}">${'◆'.repeat(d.level)}${'◇'.repeat(Math.max(0, 3 - d.level))}</span>${lq ? `<div class="cv-dsub">${esc(lq.label)}</div>` : ''}</div>${lq ? lqChip(lq.lq, lq.res) : ''}</div>
       ${facts.length ? `<div class="cv-dfacts">${facts.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>` : ''}
-      <div class="cv-dev"><span>${t('证据')}</span>${esc(dn(d.evidence))}</div>
+      <div class="cv-dev"><span>${t('证据')}</span>${esc(evText(d.evidence))}</div>
       ${lst.length ? `<div class="cv-dev"><span>${t('上市公司')}</span>${lst.join(t('；'))}</div>` : ''}
-      ${rule ? `<details class="cv-rule"><summary>${t('判定规则')}</summary>${esc(dn(rule))}</details>` : ''}
+      ${rule ? `<details class="cv-rule"><summary>${t('判定规则')}</summary>${esc(ruleText(rule))}</details>` : ''}
     </div>`;
   }).join('');
   // 最专业化的产业
@@ -864,7 +976,7 @@ function districtsHtml(c) {
     if (rows.length) out += `<div class="cv-card2"><div class="cv-pt">${t('上市公司构成')} <small>${t('没有七普行业数据时的替代证据（cities 图层，按注册地）')}</small></div><table class="cv-t"><thead><tr><th>${t('A 股行业')}</th><th>${t('家数')}</th><th>${t('占比')}</th><th>${t('×全国')}</th></tr></thead><tbody>${rows.map(({ l, r }) => `<tr><td>${l}</td><td class="n">${r.n}</td><td class="n">${pc(r.share)}</td><td class="n"><b>${r.lq.toFixed(1)}</b></td></tr>`).join('')}</tbody></table></div>`;
   }
   out += `<div class="cv-note">◆ ${t('地图上的城区徽章位置为<b>示意</b>：按证据强度依次放在市中心附近的领土格上（避开横幅、奇观与其他城市），不代表真实园区位置。点徽章可跳到这里的说明。')}</div>`;
-  out += `<details class="cv-rule"><summary>${t('城区怎样判定')}</summary>${esc(dn(civ.civ?.districtRules?.level || ''))}。${esc(dn(String(civ.civ?.districtRules?.notUsed || '').replace(/（[a-z]+）/g, '')))}。${t('每个城区的具体门槛见卡片里的「判定规则」。区位商只是旁证：城区由 cities 图层的多源证据判定，不是单靠区位商。')}</details>`;
+  out += `<details class="cv-rule"><summary>${t('城区怎样判定')}</summary>${esc(ruleText(civ.civ?.districtRules?.level || ''))}${t('。')}${esc(ruleText(String(civ.civ?.districtRules?.notUsed || '')).replace(/（[a-z]+）/g, ''))}${t('。')}${t('每个城区的具体门槛见卡片里的「判定规则」。区位商只是旁证：城区由 cities 图层的多源证据判定，不是单靠区位商。')}</details>`;
   return out;
 }
 // 显示名：cityview.json cv.fields[k].label 去掉「行业X 」「行业大类：」前缀与「就业占比」后缀后按数据词条翻译
@@ -878,12 +990,12 @@ function economyHtml(c) {
   const gShare = gdp?.value && nat.gdp?.value ? gdp.value / nat.gdp.value : null, pShare = pop?.value && nat.pop?.value ? pop.value / nat.pop.value : null;
   const gpc = c.gdpPerCap?.value ?? null, ngpc = nat.gdp?.value && nat.pop?.value ? nat.gdp.value * 1e8 / nat.pop.value : null;
   out += `<div class="cv-kfig"><div><span>GDP</span><b>${gdp ? fmtGdp(gdp.value) : '—'}</b><small>${c.rank?.gdp ? t('第 {k} / {n}', { k: c.rank.gdp, n: c.rank.ofBy?.gdp || c.rank.of }) : ''}</small></div>
-    <div><span>${t('人均 GDP')}</span><b class="${gpc && ngpc ? (gpc >= ngpc ? 'good' : 'bad') : ''}">${gpc ? (c.gdpPerCap.est ? '≈' : '') + fmtYuan(gpc) : '—'}</b><small>${gpc && ngpc ? t('全国的 {p}%', { p: (gpc / ngpc * 100).toFixed(0) }) : ''}${c.rank?.gdpPerCap ? ' · ' + t('第 {k} / {n}', { k: c.rank.gdpPerCap, n: c.rank.ofBy?.gdpPerCap || c.rank.of }) : ''}${c.gdpPerCap?.est ? `<br>${t('{src}，估', { src: esc(c.gdpPerCap.src) })}` : ''}</small></div>
+    <div><span>${t('人均 GDP')}</span><b class="${gpc && ngpc ? (gpc >= ngpc ? 'good' : 'bad') : ''}">${gpc ? (c.gdpPerCap.est ? '≈' : '') + fmtYuan(gpc) : '—'}</b><small>${gpc && ngpc ? t('全国的 {p}%', { p: (gpc / ngpc * 100).toFixed(0) }) : ''}${c.rank?.gdpPerCap ? ' · ' + t('第 {k} / {n}', { k: c.rank.gdpPerCap, n: c.rank.ofBy?.gdpPerCap || c.rank.of }) : ''}${c.gdpPerCap?.est ? `<br>${t('{src}，估', { src: esc(gpcSrc(c.gdpPerCap.src)) })}` : ''}</small></div>
     <div><span>${t('占全国 GDP')}</span><b>${gShare != null ? pc(gShare, 2) : '—'}</b><small>${pShare != null ? t('人口占 {p}', { p: pc(pShare, 2) }) : ''}</small></div></div>`;
   // 产出格
   const y = c.yields || {}, pm = nat.pointMeaning || {};
-  out += `<div class="cv-ytiles">${YIELDS.filter(([k]) => noFaith(k)).map(([k, l, ic, col]) => `<div class="cv-yt" style="--yc:${col}" title="${esc(t('{a}：{b}', { a: l, b: dn(pm[k] || '') }))}"><span class="ic">${ic}</span><b>${fmtY(y[k])}</b><span>${l}</span><small>${c.rank?.[k] ? t('第 {k} / {n}', { k: c.rank[k], n: c.rank.of }) : '—'}</small></div>`).join('')}</div>
-    <div class="cv-small">${t('产出点：全国每项合计 100,000 点（本图合成）。')}${esc(dn(pm.gold || ''))}。</div>`;
+  out += `<div class="cv-ytiles">${YIELDS.filter(([k]) => noFaith(k)).map(([k, l, ic, col]) => `<div class="cv-yt" style="--yc:${col}" title="${esc(t('{a}：{b}', { a: l, b: pmText(pm[k] || '') }))}"><span class="ic">${ic}</span><b>${fmtY(y[k])}</b><span>${l}</span><small>${c.rank?.[k] ? t('第 {k} / {n}', { k: c.rank[k], n: c.rank.of }) : '—'}</small></div>`).join('')}</div>
+    <div class="cv-small">${t('产出点：全国每项合计 100,000 点（本图合成）。')}${esc(pmText(pm.gold || ''))}${t('。')}</div>`;
   if (!cur.x) return out;
   // 三次产业结构
   // 三次产业：优先 2025（economy.*Share2025），缺失回退 sectorYear 年
@@ -970,10 +1082,10 @@ function resourcesHtml(c) {
   if (!list.length) out += `<div class="cv-note">${t('本单位在 25 km 网格上没有自己的格，无法统计资源。')}</div>`;
   else if (!items.length) out += `<div class="cv-note">${t('领土 {n} 格内没有标注资源。', { n: list.length })}</div>`;
   else out += `<div class="cv-lead small">${t('领土 {n} 格中有 {m} 格标注了资源（每格只标 1 种：战略 &gt; 奢侈 &gt; 加成）。悬停一行点亮地图上的格，点击飞过去。', { n: list.length, m: items.reduce((s, x) => s + x.hs.length, 0) })}</div>
-    <div class="cv-rlist">${items.map((x) => { const [cl, col] = RES_CLASS[x.meta.class] || ['', '#888']; const cn = [...new Set(x.hs.map((i) => store.countyOfHex(i)?.name).filter(Boolean))].slice(0, 3).map(pn).join(t('、')); return `<button class="cv-rrow" data-cv-ring="${x.hs.join(',')}" title="${esc(dn(x.meta.rule || ''))}"><span class="cv-rmed" style="background:${col}">${cl}</span><span class="cv-rn"><b>${esc(t(x.meta.label))}</b><small>${esc(cn)}</small></span><span class="cv-rv">${t('{n} 格', { n: x.hs.length })}${x.nat ? `<small>${t('全国 {n} 格的 {p}%', { n: x.nat, p: (x.hs.length / x.nat * 100).toFixed(x.hs.length / x.nat >= 0.1 ? 0 : 1) })}</small>` : ''}</span><span class="cv-rgo">›</span></button>`; }).join('')}</div>
+    <div class="cv-rlist">${items.map((x) => { const [cl, col] = RES_CLASS[x.meta.class] || ['', '#888']; const cn = [...new Set(x.hs.map((i) => store.countyOfHex(i)?.name).filter(Boolean))].slice(0, 3).map(pn).join(t('、')); return `<button class="cv-rrow" data-cv-ring="${x.hs.join(',')}" title="${esc(ruleText(x.meta.rule || ''))}"><span class="cv-rmed" style="background:${col}">${cl}</span><span class="cv-rn"><b>${esc(t(x.meta.label))}</b><small>${esc(cn)}</small></span><span class="cv-rv">${t('{n} 格', { n: x.hs.length })}${x.nat ? `<small>${t('全国 {n} 格的 {p}%', { n: x.nat, p: (x.hs.length / x.nat * 100).toFixed(x.hs.length / x.nat >= 0.1 ? 0 : 1) })}</small>` : ''}</span><span class="cv-rgo">›</span></button>`; }).join('')}</div>
     <div class="cv-small">${t('资源反映地理格局（按各领域门槛标注到格），不代表产量；门槛见每行的提示与「说明 → 资源」。')}</div>`;
   const ws = (c.wonders || []).map((id) => wonderById.get(id)).filter(Boolean);
-  if (ws.length) out += `<div class="cv-card2"><div class="cv-pt">${t('奇观')} <small>${t('全国按公开规则选出 {n} 座', { n: civ.wonders?.length || 0 })}</small></div>${ws.map((w) => `<button class="cv-rrow" data-cv-ring="${w.hex ?? -1}"><span class="cv-rmed" style="background:#6a4a1c">🏆</span><span class="cv-rn"><b>${esc(dn(w.name))}</b><small>${esc(WONDER_KIND[w.kind] || w.kind)} · ${esc(dn(w.rule))}</small></span><span class="cv-rv">${w.rank ? t('第 {n} 名', { n: w.rank }) : ''}<small>${w.metric ? `${esc(METRIC_ZH[w.metric] || t(w.metric))} ${typeof w.value === 'number' ? num(w.value, 2) : esc(KIND_ZH[w.value] || dn(w.value || ''))}` : ''}</small></span><span class="cv-rgo">›</span></button>`).join('')}</div>`;
+  if (ws.length) out += `<div class="cv-card2"><div class="cv-pt">${t('奇观')} <small>${t('全国按公开规则选出 {n} 座', { n: civ.wonders?.length || 0 })}</small></div>${ws.map((w) => `<button class="cv-rrow" data-cv-ring="${w.hex ?? -1}"><span class="cv-rmed" style="background:#6a4a1c">🏆</span><span class="cv-rn"><b>${esc(dn(w.name))}</b><small>${esc(WONDER_KIND[w.kind] || w.kind)} · ${esc(wonderRule(w.rule))}</small></span><span class="cv-rv">${w.rank ? t('第 {n} 名', { n: w.rank }) : ''}<small>${w.metric ? `${esc(METRIC_ZH[w.metric] || metricText(w.metric))} ${typeof w.value === 'number' ? num(w.value, 2) : esc(KIND_ZH[w.value] || dn(w.value || ''))}` : ''}</small></span><span class="cv-rgo">›</span></button>`).join('')}</div>`;
   else out += `<div class="cv-small">${t('本市没有入选的奇观。')}</div>`;
   return out;
 }
@@ -995,17 +1107,17 @@ function compareHtml(c) {
 }
 function footHtml(c) {
   const ids = ['civ', 'cities', 'census', 'population', 'economy', 'livelihood', 'energy', 'mining', 'agriculture', 'transport', 'terrain'];
-  const src = ids.map((id) => store.meta(id)).filter(Boolean).map((m) => `${esc(t(m.title.replace(/（.*$/, '')))}${m.year ? ` ${esc(m.year)}` : ''}`).join(' · ');
+  const src = ids.map((id) => store.meta(id)).filter(Boolean).map((m) => `${esc(t(m.title.replace(/（.*$/, '')))}${m.year ? ` ${esc(t(String(m.year)))}` : ''}`).join(' · ');
   return `<footer class="cv-foot"><div>${t('格上小标签：👥 格内人口（人口图层的格人口：WorldPop 栅格 / 县值摊分的估算）· 主要土地覆盖及其份额（ESA WorldCover）。每格约 541 km²，跨区县的格只归属格中心所在区县。')}</div><div>${t('数据：{src}', { src })}</div><div><a href="#" data-cv-doc>${t('方法说明 ›')}</a></div></footer>`;
 }
 
 // ---------- 紧凑卡片（格子面板） ----------
 function cardHtml(c, isCentre) {
   const y = c.yields || {};
-  const d = (c.districts || []).slice(0, 8).map((x) => `<span class="cv-dchip" style="--dc:${DISTRICT[x.type]?.[1] || '#678'}" title="${esc(t('{label} {level} 级：{ev}', { label: x.label ? t(x.label) : '', level: x.level, ev: dn(x.evidence) }))}">${DISTRICT[x.type]?.[0] || '⬡'}</span>`).join('');
+  const d = (c.districts || []).slice(0, 8).map((x) => `<span class="cv-dchip" style="--dc:${DISTRICT[x.type]?.[1] || '#678'}" title="${esc(t('{label} {level} 级：{ev}', { label: x.label ? t(x.label) : '', level: x.level, ev: evText(x.evidence) }))}">${DISTRICT[x.type]?.[0] || '⬡'}</span>`).join('');
   return `<div class="cv-card">
     <div class="cv-card-h"><span class="cv-card-name">${esc(pn(c.name))}</span>${c.tierName ? `<span class="cv-tier">${esc(t(c.tierName))}</span>` : ''}</div>
-    <div class="cv-card-sub">${isCentre ? t('城市中心') : t('本格属于')} · ${esc(pn(c.provName))}${c.specialty ? ` · <b>${esc(t(c.specialty.title))}</b>` : ''}</div>
+    <div class="cv-card-sub">${isCentre ? t('城市中心') : t('本格属于')} · ${esc(pn(c.provName))}${c.specialty ? ` · <b>${esc(nickText(c.specialty.title))}</b>` : ''}</div>
     <div class="cv-mini-yields">${YIELDS.filter(([k]) => noFaith(k)).map(([k, l, ic]) => `<span title="${l}">${ic}${fmtY(y[k])}</span>`).join('')}</div>
     <div class="cv-card-kv"><span>${t('人口')} ${fmtPop(c.pop?.value)}${c.pop?.year ? `（${c.pop.year}）` : ''}</span><span>GDP ${fmtGdp(c.gdp?.value)}${c.gdp?.year ? `（${c.gdp.year}）` : ''}</span></div>
     ${d ? `<div class="cv-dchips">${d}</div>` : ''}
@@ -1032,10 +1144,10 @@ function openList() {
     thead.innerHTML = `<tr>${cols.map(([k, l, f]) => `<th data-k="${k}" class="${f ? 'sortable' : ''}${listState.sort === k ? ' on' : ''}">${l}${listState.sort === k ? (listState.dir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('')}</tr>`;
     const q = listState.q.trim();
     const ql = q.toLowerCase(), hit = (s) => !isZh && !!s && String(s).toLowerCase().includes(ql); // 其他语言：也按译名匹配
-    let rows = civ.cities.filter((c) => (listState.tier === 'all' || (listState.tier === 'none' ? !c.tierName : c.tierName === listState.tier)) && (!q || c.name.includes(q) || c.provName.includes(q) || (c.specialty?.title || '').includes(q) || hit(pn(c.name)) || hit(pn(c.provName)) || hit(c.specialty?.title && t(c.specialty.title))));
+    let rows = civ.cities.filter((c) => (listState.tier === 'all' || (listState.tier === 'none' ? !c.tierName : c.tierName === listState.tier)) && (!q || c.name.includes(q) || c.provName.includes(q) || (c.specialty?.title || '').includes(q) || hit(pn(c.name)) || hit(pn(c.provName)) || hit(c.specialty?.title && nickText(c.specialty.title))));
     const f = cols.find((x) => x[0] === listState.sort)?.[2];
     if (f) rows.sort((a, b) => { const va = f(a), vb = f(b); if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1; return (typeof va === 'string' ? va.localeCompare(vb, isZh ? 'zh' : LOCALE) : va - vb) * listState.dir; });
-    tbody.innerHTML = rows.map((c, k) => `<tr data-cv-open="${c.adcode}"><td class="n">${k + 1}</td><td class="nm"><b>${esc(pn(c.name))}</b>${c.specialty ? `<small>${esc(t(c.specialty.title))}</small>` : ''}</td><td>${esc(pn(c.provName))}</td><td>${c.tierName ? esc(tierShort(c.tierName)) : '<span class="muted">—</span>'}</td>
+    tbody.innerHTML = rows.map((c, k) => `<tr data-cv-open="${c.adcode}"><td class="n">${k + 1}</td><td class="nm"><b>${esc(pn(c.name))}</b>${c.specialty ? `<small>${esc(nickText(c.specialty.title))}</small>` : ''}</td><td>${esc(pn(c.provName))}</td><td>${c.tierName ? esc(tierShort(c.tierName)) : '<span class="muted">—</span>'}</td>
       <td class="n">${c.pop?.value != null ? (isZh ? num(c.pop.value / 1e4, 0) : bigNum(c.pop.value).s) : '—'}</td><td class="n">${c.gdp?.value != null ? gdpCell(c.gdp) : '—'}</td>
       ${YIELDS.filter(([k]) => noFaith(k)).map(([k]) => `<td class="n">${fmtY(c.yields?.[k])}</td>`).join('')}<td class="n">${fmtY(yTotal(c))}</td><td class="n">${c.districts?.length || 0}</td><td class="n">${c.wonders?.length || ''}</td></tr>`).join('') || `<tr><td colspan="${cols.length}" class="muted">${t('没有匹配的城市')}</td></tr>`;
   };

@@ -184,13 +184,13 @@ function openReport(k, btn) {
   if (k === 'pop') {
     const low = cities.filter((c) => c.pop?.confidence === 'low').length;
     body = `<div class="rp-big">${n.pop?.value?.toLocaleString(LOCALE) || '—'} <small>${t('人')}</small></div><div class="rp-growth-slot"></div>
-      <p class="rp-def">${t('{scope}常住人口。来源：{src}。', { scope: esc(t(n.scope || '')), src: esc(t(STORE.humanize(n.pop?.src || ''))) })}</p>
+      <p class="rp-def">${t('{scope}常住人口。来源：{src}。', { scope: esc(t(n.scope || '')), src: esc(t(STORE.srcLabel(n.pop?.src || ''))) })}</p>
       <div class="sec-h">${t('省份')} <small>${t('常住人口')}</small></div>${rankRows(provs, (p) => p.pop?.value, n.pop?.value, provAttr, popFmt)}
       <div class="sec-h">${t('城市')} <small>${t('全市常住人口')}</small></div>${rankRows(cities, (c) => c.pop?.value, n.pop?.value, cityAttr, popFmt)}
       ${low ? `<p class="rp-note">${t('{n} 个城市的 2025 年人口是按全省余额估算的，标「估算」。', { n: low })}</p>` : ''}`;
   } else {
     const f = civ.civ?.yieldFormulas?.[k];
-    const parts = (f?.parts || []).map((p) => `<div class="rp-part" title="${esc(p.layer + '.' + p.field)}"><span>${esc(t(STORE.fieldMeta(p.layer, p.field)?.label || p.label || STORE.humanize(p.field)))}</span><b>${Math.round(p.weight * 100)}%</b></div>`).join('');
+    const parts = (f?.parts || []).map((p) => `<div class="rp-part"${isZh ? ` title="${esc(p.layer + '.' + p.field)}"` : ''}><span>${esc(t(STORE.fieldMeta(p.layer, p.field)?.label || p.label || STORE.humanize(p.field)))}</span><b>${Math.round(p.weight * 100)}%</b></div>`).join('');
     const tot = n.yields?.[k];
     body = `<div class="rp-big">${fmt(tot)} <small>${t('点 · 全国合计')}</small></div>
       ${k === 'gold' && n.gdp?.value ? `<div class="rp-sub">${esc(t('= GDP {v}（{y}）', { v: exact(n.gdp.value, n.gdp.unit || ''), y: n.gdp.year || '' }))}</div>` : ''}
@@ -354,7 +354,7 @@ let band = null; // {t0, t1, locked, tArr, prevHL}
 const BETTER = { 1: [t('▲ 高者为佳'), 'good'], '-1': [t('▲ 高者为劣'), 'bad'] };
 function legendSources(L) {
   if ((L.layers || []).includes('civ') || String(L.id).startsWith('civ:')) return t('国家统计局等，详见百科');
-  return (L.layers || []).map((id) => STORE.meta(id)).filter(Boolean).flatMap((m) => m.sources.map((s) => s.publisher || s.name)).filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 3).map(dn).join(CJK ? '、' : ', ');
+  return (L.layers || []).map((id) => STORE.meta(id)).filter(Boolean).flatMap((m) => m.sources.map((s) => s.publisher || s.name)).filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 3).map((v) => t(v)).join(CJK ? '、' : ', ');
 }
 function renderLegend(L, res, el) {
   clearBand(true);

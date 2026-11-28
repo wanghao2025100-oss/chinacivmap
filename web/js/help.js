@@ -138,6 +138,9 @@ function renderList(items) {
   return html;
 }
 
+// 嵌入的 sources/*.md 原文只有中文：其他语言在块首注明
+const zhOrig = () => (isZh ? '' : `<p class="md-orig">${t('（以下为中文原文）')}</p>`);
+
 // ---------- 首次访问引导 ----------
 function splash() {
   const el = document.createElement('div');
@@ -161,7 +164,21 @@ function splash() {
   $('.hs-more', el).onclick = () => { close(); openAlmanac('about'); };
   // 不挡地图（原作直接进入地图）：只是一张可关闭的提示卡；用户一动地图就收起
   document.getElementById('map')?.addEventListener('pointerdown', () => { if (el.isConnected) close(); }, { once: true });
-  
+  // 左上角的地图声明（#disclaimer，合规要求）必须完整露出：卡片与它水平重叠时整体下移到声明下方
+  const disc = document.getElementById('disclaimer');
+  if (disc) {
+    let ro = null;
+    const place = () => {
+      if (!el.isConnected) { removeEventListener('resize', place); ro?.disconnect(); return; }
+      el.style.top = '';
+      if (!disc.offsetParent) return;
+      const a = disc.getBoundingClientRect(), b = el.getBoundingClientRect();
+      if (a.height && a.right > b.left && a.left < b.right && a.bottom + 8 > b.top) el.style.top = Math.ceil(a.bottom + 8) + 'px';
+    };
+    place(); requestAnimationFrame(place);
+    addEventListener('resize', place);
+    if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(place); ro.observe(disc); }
+  }
 }
 
 // ---------- 百科（Almanac） ----------
@@ -260,13 +277,13 @@ const RENDER = {
       n.wonders && [t('奇观'), t('{n} 座', { n: n.wonders })],
     ].filter(Boolean) : [];
     const S = SRC || await srcPromise().catch(() => null);
-    const top = S ? S.publishers.slice(0, 12).map((p) => esc(dn(p.name))).join(t('、')) : '';
+    const top = S ? S.publishers.slice(0, 12).map((p) => esc(t(p.name))).join(t('、')) : '';
     const DISC = '本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准。南海诸岛、钓鱼岛等按自然资源部标准地图的版式绘制。';
     return `${h2('about')}
     <p class="help-disclaimer">${t('本项目为数据可视化演示，地图不作为国界划定依据。本图为统计数据可视化示意图，非地图审核成品，国界线与行政区划以国家标准地图为准。南海诸岛、钓鱼岛等按自然资源部标准地图的版式绘制。')}${isZh ? '' : `<small class="disc-zh" lang="zh-CN">${DISC}</small>`}</p>
     <p class="help-lead">${t('这是一张用<b>真实公开数据</b>铺成的《文明》式地图，没有任何随机生成的内容。中国大陆被切成约两万个尖顶六边形（中心距 25 km，每格约 541 km²），每一格的地形、资源、产出都来自统计公报、普查、卫星栅格和开放地图。')}</p>
     <p>${t('每格属于其中心所在的县；城市是地级单位（直辖市整体算一个），城市数字是全市（含所辖县）而不是城区。灵感与界面版式参考 Andrej Karpathy 的 <a href="https://karpathy.ai/usaciv" target="_blank" rel="noopener noreferrer">USA Civilization</a>（本项目代码与图形为独立实现，未复制原作代码或美术素材；如引用原作内容，以原作许可为准），这里用同样的思路做中国：{scope}。', { scope: S ? t('{a} 个图层、{b} 个去重后的数据来源', { a: S.counts.layers, b: S.counts.sources }) : t('十余个数据领域') })}</p>
-    ${facts.length ? `<h3>${t('全国总览')}</h3><div class="help-facts">${facts.map(([k, v, s]) => `<div><span>${k}</span><b>${esc(v)}</b>${s ? `<small title="${esc(s)}">${esc(APP.store.humanize(s))}</small>` : ''}</div>`).join('')}</div>` : ''}
+    ${facts.length ? `<h3>${t('全国总览')}</h3><div class="help-facts">${facts.map(([k, v, s]) => `<div><span>${k}</span><b>${esc(v)}</b>${s ? (isZh ? `<small title="${esc(s)}">${esc(APP.store.humanize(s))}</small>` : `<small>${esc(APP.store.srcLabel(s))}</small>`) : ''}</div>`).join('')}</div>` : ''}
     <h3>${t('怎么用')}</h3>
     <ul class="help-how">
       <li>${t('<b>地图</b>：拖动平移，滚轮缩放，双击放大，左下角小地图可直接跳转。悬停看格子摘要。')}</li>
@@ -297,16 +314,16 @@ const RENDER = {
     const F = civ()?.civ?.yieldFormulas || {};
     const notes = civ()?.civ?.yieldNotes || [];
     // 分量名：manifest 字段 label / civ.json civ.yieldFormulas.*.parts[].label（数据文字，显示时查译文）
-    const parts = (k) => (F[k]?.parts || []).map((p) => `<tr><td title="${esc(p.layer + '.' + p.field)}">${esc(t(APP.store.fieldMeta(p.layer, p.field)?.label || p.label) || APP.store.humanize(p.field))}</td><td class="num">${Math.round(p.weight * 100)}%</td><td class="num">${p.nationalSum != null ? esc(num(p.nationalSum)) : '—'}</td><td>${esc(p.countyFrom ? APP.store.humanize(p.countyFrom) : (p.countySplit ? (p.countySplit === 'area' ? t('格值按面积拆到县') : t('格值按面积 × 人口密度拆到县')) : '—'))}</td></tr>`).join('');
+    const parts = (k) => (F[k]?.parts || []).map((p) => `<tr><td${isZh ? ` title="${esc(p.layer + '.' + p.field)}"` : ''}>${esc(t(APP.store.fieldMeta(p.layer, p.field)?.label || p.label) || APP.store.humanize(p.field))}</td><td class="num">${Math.round(p.weight * 100)}%</td><td class="num">${p.nationalSum != null ? esc(num(p.nationalSum)) : '—'}</td><td>${esc(p.countyFrom ? APP.store.humanize(p.countyFrom) : (p.countySplit ? (p.countySplit === 'area' ? t('格值按面积拆到县') : t('格值按面积 × 人口密度拆到县')) : '—'))}</td></tr>`).join('');
     return `${h2('yields')}
     <p class="help-note">${t('六种产出都把<b>中国大陆陆地格的合计统一定为 100,000 点</b>，所以不同产出可以直接比较，城市、省的产出也可以直接相加。金币只由 GDP 换算：<b>{gold}</b>。其余五项是加权合成，权重是设计选择，不是统计数。', { gold: esc(t(pm.gold || '')) })}</p>
     <div class="md-tbl"><table class="help-map"><thead><tr><th>${t('产出')}</th><th>${t('真实数据')}</th><th>${t('换算口径')}</th><th>${t('图层')}</th></tr></thead><tbody>
-    ${MAPPING.map(([k, name, data, layer]) => `<tr><td class="c-${k}">${icon(k)} ${name}</td><td>${data}</td><td>${esc(t(pm[k] || ''))}</td><td title="${esc(layer)}">${esc(layerZh(layer))}</td></tr>`).join('')}
-    ${MAPPING2.map(([name, data, layer]) => `<tr><td>${icon('hex')} ${name}</td><td colspan="2">${data}</td><td title="${esc(layer)}">${esc(layerZh(layer))}</td></tr>`).join('')}
+    ${MAPPING.map(([k, name, data, layer]) => `<tr><td class="c-${k}">${icon(k)} ${name}</td><td>${data}</td><td>${esc(t(pm[k] || ''))}</td><td${isZh ? ` title="${esc(layer)}"` : ""}>${esc(layerZh(layer))}</td></tr>`).join('')}
+    ${MAPPING2.map(([name, data, layer]) => `<tr><td>${icon('hex')} ${name}</td><td colspan="2">${data}</td><td${isZh ? ` title="${esc(layer)}"` : ""}>${esc(layerZh(layer))}</td></tr>`).join('')}
     </tbody></table></div>
     ${YV().map(([k, name]) => F[k] ? `<h3 class="c-${k}">${icon(k)} ${name}</h3><div class="md-tbl"><table><thead><tr><th>${t('分量（字段）')}</th><th>${t('权重')}</th><th>${t('大陆合计')}</th><th>${t('县值来源')}</th></tr></thead><tbody>${parts(k)}</tbody></table></div>` : '').join('')}
     ${F.food?.formula ? `<p class="help-note">${t('<b>公式</b>：{f}', { f: esc(t(F.food.formula.replace(/食物/g, '产出'))) })}</p>` : ''}
-    ${notes.length ? `<h3>${t('口径说明')}</h3><ul>${notes.map((x) => `<li title="${esc(x)}">${esc(APP.store.humanize(t(x)))}</li>`).join('')}</ul>` : ''}`;
+    ${notes.length ? `<h3>${t('口径说明')}</h3><ul>${notes.map((x) => `<li${isZh ? ` title="${esc(x)}"` : ""}>${esc(APP.store.humanize(t(x)))}</li>`).join('')}</ul>` : ''}`;
   },
 
   async provinces() {
@@ -340,7 +357,7 @@ const RENDER = {
     <h3>${t('地势与地貌')}</h3>
     <div class="terr-grid">${Object.entries(CL.RELIEF || {}).filter(([k]) => cr.get(k)).map(([k, n]) => `<div><i class="rel">${k === 'mountains' ? '⛰️' : k === 'hills' ? '〰' : '▭'}</i><b>${esc(t(n))}</b><span>${t('{n} 格', { n: cr.get(k).toLocaleString(LOCALE) })}</span></div>`).join('')}
     ${Object.entries(CL.FEATURE || {}).filter(([k, n]) => n && cf.get(k)).map(([k, n]) => `<div><i class="rel">${({ forest: '🌲', jungle: '🌴', marsh: '🌾', floodplain: '🌊', oasis: '🌵' })[k] || '◆'}</i><b>${esc(t(n))}</b><span>${t('{n} 格', { n: cf.get(k).toLocaleString(LOCALE) })}</span></div>`).join('')}</div>
-    ${doc ? `<h3>${t('分类规则（sources/terrain.md）')}</h3><article class="md">${mdToHtml(doc.md, { headingShift: 2 })}</article>` : ''}`;
+    ${doc ? `<h3>${t('分类规则（sources/terrain.md）')}</h3><article class="md">${zhOrig()}${mdToHtml(doc.md, { headingShift: 2 })}</article>` : ''}`;
   },
 
   async lenses() {
@@ -376,21 +393,22 @@ const RENDER = {
     return `${h2('wonders')}
     <p class="help-note">${t('共 {n} 座奇观，按公开规则排名选出（不是主观挑选）：', { n: W.length })}</p>
     <ul>${rules.map((r) => `<li>${esc(t(r))}</li>`).join('')}</ul>
-    ${[...by].map(([k, list]) => `<h3>${esc(WKIND[k] || k)} <small>${list.length}</small></h3><div class="won-list">${list.map((w) => `<button class="won" data-hex="${w.hex ?? ''}" title="${esc(t(w.rule || ''))}"><b>${esc(dn(w.name))}</b><span>${w.metric ? `${esc(t(w.metric))} ${w.value != null ? esc(num(w.value)) : ''}${esc(t(w.unit || ''))}` : ''}</span></button>`).join('')}</div>`).join('')}`;
+    ${[...by].map(([k, list]) => `<h3>${esc(WKIND[k] || k)} <small>${list.length}</small></h3><div class="won-list">${list.map((w) => `<button class="won" data-hex="${w.hex ?? ''}" title="${esc(t(w.rule || ''))}"><b>${esc(dn(w.name))}</b><span>${w.metric ? (isZh ? `${esc(t(w.metric))} ${w.value != null ? esc(num(w.value)) : ''}${esc(t(w.unit || ''))}` : `${esc(t(w.metric))} ${w.value != null ? esc(bigNum(w.value, w.unit || '').s) + (w.unit ? ' ' + esc(bigNum(w.value, w.unit).unit) : '') : esc(t(w.unit || ''))}`) : ''}</span></button>`).join('')}</div>`).join('')}`;
   },
 
   async sources() {
     const S = await srcPromise();
     const lt = Object.fromEntries(S.layers.map((l) => [l.id, t(l.title)]));
-    const pubs = S.publishers.map((p, pi) => `<details class="pub" data-pi="${pi}"${pi < 3 ? ' open' : ''}><summary><b>${esc(p.name)}</b><span class="cnt">${p.count}</span></summary><ol>
+    const pubs = S.publishers.map((p, pi) => `<details class="pub" data-pi="${pi}"${pi < 3 ? ' open' : ''}><summary><b>${esc(t(p.name))}</b><span class="cnt">${p.count}</span></summary><ol>
       ${p.sources.map((s) => {
-        const name = s.names[0] || s.url;
+        const name = t(s.names[0]) || s.url; // 数据集名是描述性中文（非专名），走译文
         const link = /^https?:\/\//i.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>` : `<span>${esc(name)}</span>${s.url ? ` <small class="mono">${esc(s.url)}</small>` : ''}`;
-        const meta = [s.publisher.length && s.publisher.join(' / ') !== p.name ? esc(s.publisher.join(' / ')) : '', s.license.length ? t('许可：{v}', { v: esc(s.license.join(' / ')) }) : '', s.year.length ? t('年份：{v}', { v: esc(s.year.join(' / ')) }) : '', s.retrieved.length ? t('获取：{v}', { v: esc(s.retrieved.join(' / ')) }) : ''].filter(Boolean).join(' · ');
-        return `<li data-q="${esc((s.names.join(' ') + ' ' + s.publisher.join(' ') + ' ' + p.name + ' ' + s.url + ' ' + s.layers.map((id) => lt[id] || id).join(' ')).toLowerCase())}">${link}
-          ${s.names.length > 1 ? `<div class="alt">${t('另见：{v}', { v: s.names.slice(1).map(esc).join('；') })}</div>` : ''}
+        // 发布方、许可（sources.json publishers[].name / sources[].publisher[] / sources[].license[]）查译文；数据集名 names[] 是专有名词，dn()
+        const meta = [s.publisher.length && s.publisher.join(' / ') !== p.name ? esc(s.publisher.map((x) => t(x)).join(' / ')) : '', s.license.length ? t('许可：{v}', { v: esc(s.license.map((x) => t(x)).join(' / ')) }) : '', s.year.length ? t('年份：{v}', { v: esc(s.year.join(' / ')) }) : '', s.retrieved.length ? t('获取：{v}', { v: esc(s.retrieved.map((x) => t(x)).join(' / ')) }) : ''].filter(Boolean).join(' · ');
+        return `<li data-q="${esc((s.names.join(' ') + ' ' + s.publisher.join(' ') + ' ' + p.name + ' ' + s.url + ' ' + s.layers.map((id) => lt[id] || id).join(' ') + (isZh ? '' : ' ' + t(p.name) + ' ' + s.publisher.map((x) => t(x)).join(' '))).toLowerCase())}">${link}
+          ${s.names.length > 1 ? `<div class="alt">${t('另见：{v}', { v: s.names.slice(1).map((x) => esc(t(x))).join(t('；')) })}</div>` : ''}
           ${meta ? `<div class="meta">${meta}</div>` : ''}
-          ${s.notes.length ? `<div class="note">${s.notes.map(inline).join('<br>')}</div>` : ''}
+          ${s.notes.length ? `<div class="note">${s.notes.map((x) => inline(t(x))).join('<br>')}</div>` : ''}
           <div class="ul">${s.layers.map((id) => `<i data-doc="${esc(id)}" title="${t('查看方法说明')}">${esc(lt[id] || id)}</i>`).join('')}</div></li>`;
       }).join('')}</ol></details>`).join('');
     return `${h2('sources')}
@@ -420,7 +438,7 @@ const RENDER = {
       <div><h4>${t('不收录')}</h4><p>${t('不收录军事设施或军民两用设施；没有数据依据的内容（如引水渠）不生成。没有数据就留空，不编造。')}</p></div>
     </div>
     <h3>${t('各领域文档中的缺口原文')}</h3>
-    ${S.docs.filter((d) => d.gaps.length).map((d) => `<details class="gap-doc"><summary>${esc(t(d.layerTitle) || d.id)} <small>${d.gaps.map((g) => esc(g.heading)).join(' · ')}</small></summary><div class="md">${d.gaps.map((g) => `<h4 class="md-h">${inline(g.heading)}</h4>${mdToHtml(g.md, { headingShift: 3 })}`).join('')}</div></details>`).join('')}`;
+    ${S.docs.filter((d) => d.gaps.length).map((d) => `<details class="gap-doc"><summary>${esc(t(d.layerTitle) || d.id)} <small>${d.gaps.map((g) => esc(t(g.heading))).join(' · ')}</small></summary><div class="md">${zhOrig()}${d.gaps.map((g) => `<h4 class="md-h">${inline(t(g.heading))}</h4>${mdToHtml(g.md, { headingShift: 3 })}`).join('')}</div></details>`).join('')}`;
   },
 };
 
@@ -496,7 +514,7 @@ function pickDoc(pane, id) {
   const d = SRC?.docs.find((x) => x.id === id); const body = $('.doc-body', pane); if (!d || !body) return;
   pane.querySelectorAll('.doc-pick button').forEach((b) => b.classList.toggle('on', b.dataset.doc === id));
   const sel = $('.doc-select', pane); if (sel) sel.value = id;
-  body.innerHTML = mdToHtml(d.md, { headingShift: 1 });
+  body.innerHTML = zhOrig() + mdToHtml(d.md, { headingShift: 1 });
   devFold(body, `sources/${d.id}.md`);
   const pick = $('.doc-pick', pane);
   if (pick && pane.scrollTop > pick.offsetTop) pane.scrollTop = Math.max(0, pick.offsetTop - 60);

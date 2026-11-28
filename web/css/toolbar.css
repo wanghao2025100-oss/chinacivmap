@@ -8,7 +8,7 @@
 .ychip .yn { color: var(--ink-dim); font-size: 11px; }
 .ychip::after { content: ''; position: absolute; left: 50%; bottom: 1px; margin-left: -3px; border: 3px solid transparent; border-top-color: var(--gold); transition: transform 0.15s; transform-origin: 50% 25%; }
 .ychip.open::after { transform: rotate(180deg); }
-@media (max-width: 1500px) { .ychip .yn { display: none; } }
+/* 芯片文字 .yn 的隐藏改由顶栏可用空间决定：style.css 的 #topbar.fit-2 */
 
 /* ---------- 产出报告下拉 ---------- */
 .tb-report { position: fixed; z-index: 35; display: flex; flex-direction: column; overflow: hidden; }

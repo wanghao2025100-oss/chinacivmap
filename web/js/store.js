@@ -47,6 +47,17 @@ export const store = {
       .replace(/\b([a-z_]+)\.([A-Za-z][A-Za-z0-9_]+)\b/g, (s, l, f) => (this.meta(l) ? lab(`${l}.${f}`) || s : s))
       .replace(/（?pipeline\/[\w.-]+\.mjs）?/g, '').replace(/sources\/\w+\.md/g, t('百科「方法说明」'));
   },
+  // 来源说明（civ.json nation.*.src：「economy.province.gdp2025 合计」「population.province（各省最新常住人口合计）」）：
+  // 非中文把「合计」和括注拆出来单独翻译，字段路径换成字段名；简体中文同 humanize
+  srcLabel(text) {
+    const s = String(text ?? '').trim();
+    if (isZh || !s) return this.humanize(s);
+    let m = /^(.+?)\s*合计$/.exec(s);
+    if (m) return t('{v} 合计', { v: this.srcLabel(m[1]) });
+    m = /^([a-z_]+(?:\.[A-Za-z0-9_]+)+)\s*（([^（）]+)）$/.exec(s);
+    if (m) return t('{a}（{b}）', { a: this.humanize(m[1]), b: t(m[2]) });
+    return this.humanize(s);
+  },
   async layer(id) { if (!this.has(id)) return null; if (!this.layers[id]) this.layers[id] = await j(`data/layers/${id}.json`); return this.layers[id]; },
   async loadTable() { if (!this.table) this.table = await j('data/table.json'); return this.table; },
   countyOfHex(i) { const ci = this.grid.county[i]; return ci >= 0 ? this.counties[ci] : null; },

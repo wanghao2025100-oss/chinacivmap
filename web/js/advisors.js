@@ -3,8 +3,9 @@
 // 卡片上的按钮切换视角 / 飞到地点；涉及胡焕庸线的洞见会在地图上画出这条线。
 import { project } from './proj.js';
 import { t, pn, isZh } from './i18n.js';
-// 顾问简报的正文（标题、段落、座右铭、方法说明、分辨率提示）是 pipeline/85-advisors.mjs 生成的数据，保留原文；
-// 这里只翻译界面文字和短标签（顾问名、主管领域、字段名、来源名）
+import { insightText } from './insight-i18n.js';
+// 顾问简报的正文（标题、段落、分辨率提示）是 pipeline/85-advisors.mjs 生成的数据：简体中文显示原句，
+// 其他语言用其中的句子模板（tpl + vars）经 insightText() 翻译；座右铭、方法说明、顾问名、主管领域、字段名、来源名经 t()
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KIND = { ranking: t('排名'), outlier: t('异类'), correlation: t('相关'), contrast: t('对比'), regional: t('东西') };
 // 顾问座位下的短名：中文去掉「顾问」二字，其他语言用完整译名
@@ -68,10 +69,10 @@ function render() {
     <div class="adv-body">
       <div class="adv-hero" style="--ac:${esc(a.color)}">
         ${portrait(a, 'lg')}
-        <div><div class="adv-name">${esc(t(a.name))}</div><div class="adv-motto">「${esc(a.motto)}」</div><div class="adv-domain">${esc(t('主管：{d}', { d: t(a.domain) }))} · ${esc(t('{n} 条简报', { n: list.length }))}</div></div>
+        <div><div class="adv-name">${esc(t(a.name))}</div><div class="adv-motto">「${esc(t(a.motto))}」</div><div class="adv-domain">${esc(t('主管：{d}', { d: t(a.domain) }))} · ${esc(t('{n} 条简报', { n: list.length }))}</div></div>
       </div>
       ${list.map(card).join('')}
-      <p class="adv-method">${esc(DATA.method)}</p>
+      <p class="adv-method">${esc(t(DATA.method))}</p>
     </div>`;
   EL.querySelector('.adv-close').onclick = close;
   EL.querySelector('.adv-min').onclick = () => setMin(!EL.classList.contains('min'));
@@ -93,11 +94,11 @@ function card(x) {
   const evid = (x.evidence || []).map((e) => `<code title="${esc(`${e.layer}.${e.level}.${e.field}`)}">${esc(t(e.label))}</code>`).join(' ');
   return `<article class="adv-card k-${esc(x.kind)}">
     <div class="adv-card-top"><span class="adv-kind">${esc(KIND[x.kind] || x.kind)}</span>${stat}</div>
-    <h4>${esc(x.title)}</h4>
-    <p>${esc(x.text)}</p>
+    <h4>${esc(insightText(x, 'title'))}</h4>
+    <p>${esc(insightText(x, 'text'))}</p>
     ${btns.length ? `<div class="adv-actions">${btns.join('')}</div>` : ''}
     <details class="adv-ev"><summary>${esc(t('依据与口径'))}</summary>
-      ${x.resolution ? `<div class="adv-res">⚠ ${esc(x.resolution)}</div>` : ''}
+      ${x.resolution ? `<div class="adv-res">⚠ ${esc(insightText(x, 'resolution'))}</div>` : ''}
       <div class="adv-fields">${t('字段：{list}', { list: evid })}</div>
       ${x.sources?.length ? `<div class="adv-src">${esc(t('来源：{list}', { list: x.sources.map((s) => t(s)).join(t('、')) }))}</div>` : ''}
     </details>

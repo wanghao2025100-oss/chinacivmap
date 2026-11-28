@@ -22,13 +22,16 @@ const isN = (v) => typeof v === 'number' && isFinite(v);
 const YK = [['food', t('食物')], ['production', t('生产力')], ['gold', t('金币')], ['science', t('科技')], ['culture', t('文化')], ['faith', t('信仰')]];
 const tv = (level, col, ad) => { const c = T?.[level]?.[col]; return c ? c.values?.[ad] ?? c.values?.[String(ad)] ?? null : null; };
 const tMeta = (level, col) => T?.[level]?.[col] || null;
-const layerSrc = (id) => { const m = STORE.meta(id); if (!m) return ''; const pubs = [...new Set((m.sources || []).map((s) => s.publisher || s.name).filter(Boolean))]; const s = pubs.slice(0, 2).map(dn).join(isZh ? '、' : ', '); return pubs.length > 2 ? t('{list} 等', { list: s }) : s; };
+const layerSrc = (id) => { const m = STORE.meta(id); if (!m) return ''; const pubs = [...new Set((m.sources || []).map((s) => s.publisher || s.name).filter(Boolean))]; const s = pubs.slice(0, 2).map((v) => t(v)).join(isZh ? '、' : ', '); return pubs.length > 2 ? t('{list} 等', { list: s }) : s; };
 // 简体中文保持原样（万 / 亿）；其他语言走 bigNum（汉字圈 萬 / 億，其余 K / M / B）
 const wan = (v) => !isZh ? bigNum(v).s : (v >= 1e8 ? (v / 1e8).toFixed(2) + ' 亿' : (v / 1e4).toLocaleString(LOCALE, { maximumFractionDigits: v >= 1e7 ? 0 : 1 }) + ' 万');
 const yuanYi = (v) => !isZh ? bigNum(v * 1e8).s : (v >= 1e4 ? (v / 1e4).toFixed(2) + ' 万亿' : v.toLocaleString(LOCALE, { maximumFractionDigits: v >= 1000 ? 0 : 1 }) + ' 亿');
 const int = (v) => Math.round(v).toLocaleString(LOCALE);
 // 显示用单位：「亿元」列在非简体中文下已换算成元；「万人」等前缀单位交给 bigNum（非汉字圈乘回去）
-const dispUnit = (u) => (isZh || !u ? u || '' : u === '亿元' ? t('元') : bigNum(1, u).unit);
+// 非中文：千瓦时 → kWh、立方米 → m³ 等换成国际符号，「亿千瓦时」「万立方米」的 万 / 亿 乘进数值（bigNum：K / M / B 或 萬 / 億）
+const SI_UNIT = { 千瓦时: 'kWh', 立方米: 'm³', 千瓦: 'kW', 平方米: 'm²', 平方公里: 'km²', 公里: 'km', 千米: 'km', 公斤: 'kg', 千克: 'kg' };
+const siParts = (u) => { if (SI_UNIT[u]) return { mul: 1, si: SI_UNIT[u] }; const m = /^(百万|万|亿)(.+)$/.exec(u || ''); return m && SI_UNIT[m[2]] ? { mul: { 万: 1e4, 亿: 1e8, 百万: 1e6 }[m[1]], si: SI_UNIT[m[2]] } : null; };
+const dispUnit = (u) => (isZh || !u ? u || '' : u === '亿元' ? t('元') : siParts(u)?.si || bigNum(1, u).unit);
 const dec = (d) => (v) => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d });
 
 function provMetrics() {
@@ -88,7 +91,7 @@ const RANK_LABEL = {
   'hazards.landslideSusc': t('滑坡易发性（1–5 级）'), 'hazards.riskTotal': t('综合灾害指数（0–1）'),
   'energy.elecSelfSufficiency2024': t('电力自给率（发电量 ÷ 用电量，2024）'), 'mining.osmQuarries': t('采石场 / 矿井（OSM，未标矿种）'),
 };
-const autoFmt = (unit) => (unit === '人' ? wan : unit === '亿元' ? yuanYi : isZh ? (v) => fmt(v) : (v) => bigNum(v, unit).s);
+const autoFmt = (unit) => (unit === '人' ? wan : unit === '亿元' ? yuanYi : isZh ? (v) => fmt(v) : siParts(unit) ? (v) => bigNum(v * siParts(unit).mul).s : (v) => bigNum(v, unit).s);
 // 图层名（manifest layers[].title）去掉括号里的说明，作下拉分组名
 const groupName = (title) => (isZh ? title.replace(/（.*?）/g, '') : t(title).replace(/（.*?）|\s*\([^)]*\)/g, '').trim());
 function extraMetrics(level) {

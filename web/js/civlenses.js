@@ -333,7 +333,7 @@ const ECON = [
     tip: (i) => { const ms = pointsIn('mining', ['mine'], i); return small([t('矿点 {v}，大型 {m}', { v: fmt(hx('mining', 'mineralSites')?.[i], '处'), m: fmt(hx('mining', 'majorSites')?.[i]) }), ...ms.slice(0, 3).map((p) => t('{name}（{v}）', { name: esc(dn(p.name)), v: esc(t(p.props.commodityZh || '')) }))].join('<br>')); },
   }),
   scaleLens({
-    id: 'eco:transport', group: t('经济'), label: t('交通'), layer: 'transport', field: 'accessIndex', palette: 'dimblue', scale: 'linear', domain: [0, 100], unit: '指数 0–100', fmtV: (v) => fmt(v) + ' / 100', tipLabel: t('交通可达性'),
+    id: 'eco:transport', group: t('经济'), label: t('交通'), layer: 'transport', field: 'accessIndex', palette: 'dimblue', scale: 'linear', domain: [0, 100], unit: t('指数 0–100'), fmtV: (v) => fmt(v) + ' / 100', tipLabel: t('交通可达性'),
     desc: t('交通可达性指数（底色）+ 高铁 / 普铁 / 高速公路 + 机场 / 港口'),
     meta: { year: t('路网 OSM 2026-11；机场、港口吞吐量 2025'), res: t('线路长度按 500 m 细格去重后汇总到格；机场/港口点位'), src: t('OpenStreetMap（Geofabrik）、中国民用航空局、交通运输部、NGA World Port Index') },
     extra: () => catsHtml([['#ffd76a', t('高铁')], ['#c8ced6', t('普速铁路')], ['#e07b39', t('高速公路')], ['#ffffff', t('✈ 机场（按旅客量）')], ['#5fb3d9', t('⚓ 港口（按货物量）')]]), ov: ['transport'],
@@ -341,7 +341,7 @@ const ECON = [
   }),
   // 高铁通达（估算）：到北京 / 上海 / 广州 / 成都最短几小时（pipeline/89-hsr-access.mjs；OSM 线网 + 固定假设，非时刻表）
   scaleLens({
-    id: 'eco:hsrtime', group: t('经济'), label: t('高铁通达（估算）'), layer: 'hsraccess', field: 'hsrTimeBJ', unit: '小时', scale: 'linear', domain: [1, 16],
+    id: 'eco:hsrtime', group: t('经济'), label: t('高铁通达（估算）'), layer: 'hsraccess', field: 'hsrTimeBJ', unit: t('小时'), scale: 'linear', domain: [1, 16],
     palette: ['#fff6d6', '#f7dc8f', '#e8b64c', '#c98f22', '#9c6c17', '#6b4a12', '#3d2c0c', '#1a1408'], // 时间越短越亮
     desc: t('从格子到目标城市的最短时间估算：地面接驳 + 高铁 / 铁路乘车（不是时刻表）'),
     subs: [['hsrTimeBJ', t('到北京'), t('到北京最短（估算）')], ['hsrTimeSH', t('到上海'), t('到上海最短（估算）')], ['hsrTimeGZ', t('到广州'), t('到广州最短（估算）')], ['hsrTimeCD', t('到成都'), t('到成都最短（估算）')]].map(([f, n, tl]) => ({ key: f, label: n, field: f, tipLabel: tl })),

@@ -95,6 +95,21 @@ const EXTRA_DATA = [
     const man = readJSON(path.join(WEB, 'data/manifest.json'));
     for (const l of man.layers) add(String(l.title || '').replace(/（.*?）/g, ''), 'manifest');
   },
+  // 第二轮（2026-11-28 修复清单）：顾问简报模板、数据来源机构名、运行时收集的缺译句子
+  (add) => {
+    const adv = readJSON(path.join(WEB, 'data/layers/advisors.json'));
+    for (const k of adv.i18nKeys || []) add(k, 'advisors');
+    const src = readJSON(path.join(WEB, 'data/sources.json'));
+    for (const p of src.publishers || []) { add(p.name, 'sources'); for (const s of p.sources || []) { for (const x of [].concat(s.publisher ?? [])) add(x, 'sources'); for (const x of [].concat(s.license ?? [])) add(x, 'sources'); } }
+    for (const d of src.docs || []) for (const g of d.gaps || []) add(g.heading, 'sources');
+    for (const p of src.publishers || []) for (const x of p.sources || []) { for (const n of x.names || []) add(n, 'sources'); for (const n of x.notes || []) add(n, 'sources'); for (const n of x.retrieved || []) add(n, 'sources'); }
+    const man = readJSON(path.join(WEB, 'data/manifest.json'));
+    for (const l of man.layers) for (const s of l.sources || []) { add(s.publisher, 'manifest'); add(s.name, 'manifest'); }
+    const civ = readJSON(path.join(WEB, 'data/layers/civ.json'));
+    const m = /（([^（）]+)）\s*$/.exec(civ.nation?.pop?.src || ''); if (m) add(m[1], 'civ');
+    const rt = path.join(SRC, '_runtime_keys.json');
+    if (fs.existsSync(rt)) for (const k of readJSON(rt)) add(k, 'runtime');
+  },
 ];
 DATA_KEYS();
 
@@ -104,6 +119,7 @@ const placeList = [];
 for (const p of Object.values(grid.provinces)) placeList.push({ name: p.name, level: 'prov' });
 for (const c of Object.values(grid.cities)) placeList.push({ name: c.name, level: 'city' });
 for (const c of grid.counties) placeList.push({ name: c[1], level: 'county' });
+try { for (const n of readJSON(path.join(WEB, 'data/layers/advisors.json')).i18nPlaces || []) placeList.push({ name: n, level: /省$|自治区$|特别行政区$/.test(n) ? 'prov' : 'county' }); } catch { /* */ }
 // 省名简称（横幅等用「浙江」而不是「浙江省」时）
 for (const p of Object.values(grid.provinces)) { const short = p.name.replace(/(省|市|壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区)$/, ''); if (short !== p.name) placeList.push({ name: short, level: 'prov' }); }
 const { names } = buildNames(placeList);

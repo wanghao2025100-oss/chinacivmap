@@ -25,7 +25,7 @@ function fromBrowser() {
     const c = known(l.split('-')[0]);
     if (c) return c;
   }
-  return 'zh';
+  return 'en'; // 不在 8 种之内的浏览器语言（de、pt…）回退英文
 }
 const urlLang = known(/[?&#]lang=([\w-]+)/.exec(location.search + location.hash)?.[1]);
 if (urlLang) ls(() => localStorage.setItem(KEY, urlLang));
@@ -54,9 +54,13 @@ const s2t = (s) => { if (!S2T || !s) return s; let o = ''; for (const ch of Stri
 export function t(s, vars) {
   if (s == null) return '';
   const k = String(s);
+  if (!isZh && !(k in UI) && /[㐀-鿿]/.test(k)) MISS.add(k);
   const v = isZh ? k : UI[k] ?? (S2T ? s2t(k) : k);
   return fill(v, vars);
 }
+// 缺译词条（调试 / pipeline/97-i18n-crawl.mjs 用）：非中文界面下 t() 查不到译文、且含汉字的键
+const MISS = new Set();
+globalThis.__i18nMiss = MISS;
 // 地名（省 / 地级 / 县级）；去掉首尾空白再查
 export function pn(name) {
   if (isZh || name == null) return name ?? '';

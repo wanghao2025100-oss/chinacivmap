@@ -5,7 +5,7 @@ export function install(app) {
   const cur = LANGS.find((L) => L.code === LANG);
   const b = document.createElement('button');
   b.id = 'btn-lang'; b.className = 'topbtn'; b.type = 'button';
-  b.title = t('切换语言') + ' / Language'; b.setAttribute('aria-label', 'Language / ' + t('语言'));
+  b.title = cur.label + ' · ' + t('切换语言') + ' / Language'; // 窄屏只显示 🌐 图标时，语言名在 title 里 b.setAttribute('aria-label', 'Language / ' + t('语言'));
   b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
   b.innerHTML = `<span class="tb-ic" aria-hidden="true">🌐</span><span class="tb-l">${cur.label}</span>`;
   const menu = document.createElement('div');
@@ -36,7 +36,8 @@ export function install(app) {
     else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
   };
   document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target)) close(); });
-  app.addEscLayer?.(1, () => !menu.hidden, () => { close(); b.focus(); });
+  // Esc 先关语言菜单：在捕获阶段处理，抢在城市 / 省视图自己的 Esc 监听之前
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); e.stopImmediatePropagation(); close(); b.focus(); } }, true);
   const share = document.querySelector('#btn-share');
   document.querySelector('.top-actions').insertBefore(b, share);
 }
