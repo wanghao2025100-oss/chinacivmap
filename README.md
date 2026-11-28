@@ -8,7 +8,9 @@
 
 [English](#english) · [中文](#中文)
 
-[![Demo: the national map, zooming into eastern China as place names appear, then the Zhejiang province view](screenshots/demo.gif)](https://chinacivmap.com)
+https://github.com/user-attachments/assets/fe268bbe-6b16-4c92-9edc-f44883cd4b4c
+
+<sub>Demo: the national map, zooming into eastern China as place names appear, then the Zhejiang province view. If the video doesn't play, see the [animated GIF](screenshots/demo.gif) or open the [live site](https://chinacivmap.com).</sub>
 
 ---
 
