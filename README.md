@@ -4,6 +4,8 @@
 
 🌏 Live: **https://chinacivmap.com**
 
+🌐 The site is available in 8 languages: 简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Français · Русский (e.g. [chinacivmap.com/?lang=en](https://chinacivmap.com/?lang=en)).
+
 [English](#english) · [中文](#中文)
 
 [![Demo: the national map, zooming into eastern China as place names appear, then the Zhejiang province view](screenshots/demo.gif)](https://chinacivmap.com)
@@ -37,6 +39,7 @@ What you can do on the site:
 - Zoom in for more place names: province names at the national scale, prefecture-level city names further in, then every county / district name. Labels are placed only inside the viewport, with collision detection against each other, the city banners and the other map labels (toggle: Layers → Place names).
 - Compare years with the **Change over time** lenses (population: 2020 census → end-2025; GDP: 2024–2025 for counties and prefectures, 2023–2025 for provinces): drag or play the year slider, switch between value, absolute change and percent change, at county, prefecture or province level. The colour scale is shared across years so frames are directly comparable.
 - Open the **Rankings** page from the top bar (all 31 provinces and every city; pick any numeric indicator, sort by any column, click a row to fly there, paint the map by the indicator; year and source shown for each), play the **daily guessing game** and the city duel, or check estimated **high-speed-rail travel times** to Beijing, Shanghai, Guangzhou and Chengdu (an estimate on the OpenStreetMap rail network, not a timetable).
+- Switch the interface language from the 🌐 button in the top bar (8 languages). Province, prefecture and county names are romanized consistently (Hanyu Pinyin for English / Spanish / French, Palladius Cyrillic for Russian, Korean transliteration, Japanese kanji); the first visit follows the browser language, and `?lang=xx` in a link picks one. Data proper nouns such as scenic spots and universities, and the advisors' long-form analysis, stay in Chinese.
 
 ### Data sources
 
@@ -88,6 +91,8 @@ node pipeline/90-bundle.mjs && node pipeline/92-sources.mjs
 
 `SCHEMA.md` describes the data contract between pipeline and front end.
 
+Translations: UI strings are written as `t('中文原文')` in the front end (`web/js/i18n.js`). After adding or changing UI text, run `node pipeline/96-i18n.mjs`: it extracts all keys to `i18n/_keys.json`, reports missing translations per language, and builds `web/data/i18n/*.json`. Add the missing entries to `i18n/<lang>.json` (Traditional Chinese is converted automatically with OpenCC); place-name rules live in `pipeline/i18n-names.mjs`.
+
 ### Tech stack
 
 - **Front end:** plain HTML, CSS and JavaScript ES modules — no framework, no bundler. The map is drawn with the Canvas 2D API (procedurally painted terrain tiles, banners and overlays). Self-hosted Noto Serif SC subset font.
@@ -123,6 +128,8 @@ The repository is about 95 MB, mostly JSON data (`data/` ≈ 47 MB, `web/data/` 
 
 在线地址：**https://chinacivmap.com**
 
+网站支持 8 种语言：简体中文 · 繁體中文 · English · 日本語 · 한국어 · Español · Français · Русский（例如 [chinacivmap.com/?lang=ja](https://chinacivmap.com/?lang=ja)）。
+
 | 城市视图（上海） | 省视图（广东，金币视角） |
 |---|---|
 | ![城市视图](screenshots/city-shanghai.png) | ![省视图](screenshots/province-guangdong.png) |
@@ -142,6 +149,7 @@ The repository is about 95 MB, mostly JSON data (`data/` ≈ 47 MB, `web/data/` 
 - 随缩放显示更多地名：全国看省名，放大后显示地级市名，再放大显示全部区县名。只排视口内的地名，并与城市横幅、其他地图标注互相避让、不重叠（「图层 → 地名（随缩放）」可关闭）。
 - 用「时间对比」视角看变化：人口（2020 七普 → 2025 年末）、GDP（区县 / 地级市 2024–2025，省 2023–2025）。拖动或播放年份滑块，可切换数值、变化量、变化率，按区县、地级市或省上色；各年份共用一个色阶，切换年份颜色可直接比较。
 - 从顶栏打开「排行」（31 个省级单位与全部城市两个榜；可选任意数值指标，点表头升降序，点一行飞到地图并选中，可按指标给地图上色，每个指标注明年份与来源），玩「每日一猜」和城市对决，或查看到北京、上海、广州、成都的**高铁通达时间（估算）**（基于 OpenStreetMap 铁路线网推算，不是时刻表）。
+- 点顶栏 🌐 切换界面语言（简体中文、繁體中文、English、日本語、한국어、Español、Français、Русский）。省、市、县名按统一规则转写：英 / 西 / 法用汉语拼音，俄文用巴拉第转写，韩文按外来语标记法，日文用日文汉字；首次访问按浏览器语言选择，链接里的 `?lang=xx` 可指定语言。景点、大学等数据专名和顾问团的长篇分析保留中文。
 
 ### 数据来源
 
@@ -192,6 +200,8 @@ node pipeline/90-bundle.mjs && node pipeline/92-sources.mjs
 ```
 
 `SCHEMA.md` 是数据管线与前端之间的数据约定。
+
+多语言：前端界面文字一律写成 `t('中文原文')`（`web/js/i18n.js`）。新增或修改界面文字后运行 `node pipeline/96-i18n.mjs`：它把全部词条提取到 `i18n/_keys.json`、列出各语言缺译的条目，并生成 `web/data/i18n/*.json`。把缺的译文补进 `i18n/<语言>.json` 即可（繁体由 OpenCC 自动转换）；地名转写规则在 `pipeline/i18n-names.mjs`。
 
 ### 技术栈
 
