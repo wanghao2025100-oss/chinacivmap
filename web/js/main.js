@@ -9,7 +9,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const state = { lens: null, map: null, panelHex: -1 };
 // 按顺序安装的功能模块（web/js/<name>.js）
-const MODULES = ['langpick', 'tiles', 'civlenses', 'overlays', 'banners', 'labels', 'cityview', 'provview', 'advisors', 'explorer', 'rankings', 'timeline', 'daily', 'help', 'toolbar', 'minimap', 'southsea', 'urlstate', 'topfit', 'mobilestack'];
+const MODULES = ['langpick', 'tiles', 'civlenses', 'overlays', 'banners', 'labels', 'cityview', 'provview', 'advisors', 'explorer', 'rankings', 'timeline', 'daily', 'help', 'toolbar', 'minimap', 'southsea', 'view3d', 'urlstate', 'topfit', 'mobilestack'];
 const mods = {};
 const FOLD = new Set(['城市', '探索']); // 「排行」放在顶栏
 const TOP_ICONS = { 顾问: '🏛', 城市: '🏙', 探索: '🧭', 省份: '🗺' };

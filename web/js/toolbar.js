@@ -266,9 +266,16 @@ function buildDock() {
   dock.innerHTML = `
     <button class="dk-btn dk-res${resourcesOn() ? ' on' : ''}" data-act="res" title="${t('资源图标开 / 关（R）')}" aria-pressed="${resourcesOn()}"><span class="dk-ic">⛏️</span><span class="dk-l">${t('资源')}</span></button>
     <button class="dk-btn dk-lay${pops.layers ? ' open' : ''}" data-act="layers" title="${t('地图图层')}" aria-expanded="${!!pops.layers}"><span class="dk-ic">🗂️</span><span class="dk-l">${t('图层')}</span>${nOn ? `<b class="dk-badge">${nOn}</b>` : ''}</button>
+    ${v3dBtn()}
     <span class="dk-sep" aria-hidden="true"></span>
     ${quick.map((L) => `<button class="dk-btn dk-q${cur?.id === L.id ? ' on' : ''}" data-lens="${esc(L.id)}" title="${esc(lensTip(L))}"><span class="dk-ic">${iconOf(L)}</span><span class="dk-l">${esc(shortOf(L))}</span></button>`).join('')}
     <button class="dk-btn dk-pick${pops.picker ? ' open' : ''}${cur && !inQuick ? ' on' : ''}" data-act="pick" title="${t('选择视角（L / Shift+L 循环）')}" aria-expanded="${!!pops.picker}"><span class="dk-l">${cur && !inQuick ? esc(t(cur.label)) : t('视角')}</span><span class="dk-caret">▾</span></button>`;
+}
+// 3D 视角开关（view3d 模块提供 app.view3d）
+function v3dBtn() {
+  const v = APP.view3d; if (!v) return '';
+  const on = v.active, busy = v.loading;
+  return `<button class="dk-btn dk-3d${on ? ' on' : ''}${busy ? ' busy' : ''}" data-act="3d" title="${esc(on ? t('切回 2D 地图') : t('3D 视角：柱高为平均海拔，城市楼群按 GDP 与人口（拖动平移、右键拖动旋转、滚轮缩放）'))}" aria-pressed="${on}"><span class="dk-ic dk-3d-ic" aria-hidden="true">${busy ? '…' : on ? '2D' : '3D'}</span>${(on ? t('平面') : t('立体')) === (on ? '2D' : '3D') ? '' : `<span class="dk-l">${on ? t('平面') : t('立体')}</span>`}</button>`;
 }
 function sync() { buildDock(); }
 
@@ -580,6 +587,7 @@ export async function install(app) {
     const b = e.target.closest('.dk-btn'); if (!b) return;
     if (b.dataset.lens) { const L = lensById(b.dataset.lens); if (L) { closeAll(); APP.setLens(L); } }
     else if (b.dataset.act === 'res') toggleResources();
+    else if (b.dataset.act === '3d') APP.view3d?.toggle();
     else if (b.dataset.act === 'layers') { if (pops.layers) closePop('layers'); else openLayers(); }
     else if (b.dataset.act === 'pick') { if (pops.picker) closePop('picker'); else openPicker(); }
   });

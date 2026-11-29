@@ -23,6 +23,7 @@
   "devDependencies": {
     "opencc-js": "^1.4.2",
     "pinyin-pro": "^3.29.5",
-    "subset-font": "^2.9.0"
+    "subset-font": "^2.9.0",
+    "three": "^0.160.1"
   }
 }
