@@ -14,6 +14,8 @@ import { fmt } from './scales.js';
 //   app.currentView()                                      城市视图打开时 → { view: 'city', city }；否则交给原有实现 / null
 //   app.onCityChange                                       [(adcode|null) => void] 打开 / 切换 / 关闭时调用
 //   app.openCityList()                                     城市列表（模态框）
+//   app.cityTabs                                           面板顶部标签 [[id, 名称, 图标]]（其他模块可 push，如孪生城市）
+//   app.citySections                                       [(city) => html] 附加小节，排在「对比」之后（小节标题 id 用 cv-s-<标签 id>）
 // 本模块会读取（可选，若其他模块提供）：
 //   app.openProvince(adcode)  省份标签点击；没有时退回 app.focusPlace({kind:'province'})
 //   app.provColor(adcode) / app.tiles.provColor(adcode)  省份「玩家颜色」（领土描边 / 横幅左侧色块）；没有时用金色
@@ -292,6 +294,7 @@ export async function install(a) {
   for (let i = 0; i < own.length; i++) { const o = own[i]; if (o == null) continue; let l = territory.get(o); if (!l) territory.set(o, (l = [])); l.push(i); }
 
   buildDock();
+  app.cityTabs = TABS; app.citySections = app.citySections || [];
   app.openCity = openCity; app.closeCity = closeCity; app.openCityList = openList;
   app.onCityChange = app.onCityChange || [];
   Object.defineProperty(app, 'cityView', { configurable: true, get: () => ({ open: cur ? cur.ad : null }) });
@@ -799,7 +802,7 @@ function scrollToDistrict(k) {
 function renderDock(c) {
   const sc = dock.querySelector('.cv-scroll');
   let html;
-  try { html = headerHtml(c) + tabsHtml() + citizensHtml(c) + districtsHtml(c) + economyHtml(c) + workforceHtml(c) + resourcesHtml(c) + compareHtml(c) + footHtml(c); }
+  try { html = headerHtml(c) + tabsHtml() + citizensHtml(c) + districtsHtml(c) + economyHtml(c) + workforceHtml(c) + resourcesHtml(c) + compareHtml(c) + extraHtml(c) + footHtml(c); }
   catch (e) { console.warn('cityview render failed', e); html = headerHtml(c) + `<div class="cv-note warn">${t('城市面板渲染出错：{msg}', { msg: esc(e.message) })}</div>`; }
   sc.innerHTML = html;
   sc.scrollTop = 0;
@@ -1105,6 +1108,8 @@ function compareHtml(c) {
     <div class="cv-small">${t('人口：各城市 2025 年末常住人口（来源见城市页首）；增长：七普 ÷ 六普 − 1；大学/10万：只列有分市七普数据的城市。点一行打开该城市。')}</div></div>`;
   return out;
 }
+// 其他模块登记的小节（app.citySections）
+function extraHtml(c) { return (app.citySections || []).map((f) => { try { return f(c) || ''; } catch (e) { console.warn('cityview: section', e); return ''; } }).join(''); }
 function footHtml(c) {
   const ids = ['civ', 'cities', 'census', 'population', 'economy', 'livelihood', 'energy', 'mining', 'agriculture', 'transport', 'terrain'];
   const src = ids.map((id) => store.meta(id)).filter(Boolean).map((m) => `${esc(t(m.title.replace(/（.*$/, '')))}${m.year ? ` ${esc(t(String(m.year)))}` : ''}`).join(' · ');

@@ -196,12 +196,14 @@ const DUEL_METRICS = () => [
 ];
 // 数值 + 单位：简体中文保持原样；其他语言交给 fmt()（「万人」「亿元」在非汉字圈换成 K / M / B）
 const duelVal = (m, v) => (isZh ? `${m.f(v)} ${m.unit}` : fmt(v, m.unit));
-function newDuel() {
+// pair：指定两座城市（孪生城市的「⚔ 对决」），只随机指标；没有两市都有数据的指标时退回随机两市
+function newDuel(pair) {
   const cities = (STORE.layers.civ.cities || []).filter((c) => !NOSTATS.has(c.prov) && c.adcode !== 460300);
   const ms = DUEL_METRICS();
+  const fixed = pair ? pair.map((ad) => cities.find((c) => c.adcode === +ad)) : null;
   for (let tries = 0; tries < 200; tries++) {
     const m = ms[Math.floor(Math.random() * ms.length)];
-    const a = cities[Math.floor(Math.random() * cities.length)], b = cities[Math.floor(Math.random() * cities.length)];
+    const [a, b] = fixed && fixed[0] && fixed[1] && tries < 100 ? (Math.random() < 0.5 ? fixed : [fixed[1], fixed[0]]) : [cities[Math.floor(Math.random() * cities.length)], cities[Math.floor(Math.random() * cities.length)]];
     if (a === b) continue;
     const va = m.get(a), vb = m.get(b); if (!isN(va) || !isN(vb) || va === vb) continue;
     duel.q = { m, a, b, va, vb }; duel.answered = false; return;
@@ -209,13 +211,14 @@ function newDuel() {
 }
 function renderDuel() {
   const body = document.querySelector('#game .gm-pane'); if (!body) return;
-  if (!duel.q) newDuel();
+  if (!duel.q) { newDuel(duel.pair); duel.pair = null; }
   const { m, a, b, va, vb } = duel.q, best = LS.get(K_DUEL, 0);
   const card = (c, v, side) => `<button class="gm-city ${duel.answered ? ((side === 'a' ? va > vb : vb > va) ? 'gm-hi' : 'gm-lo') : ''}" data-side="${side}" type="button"${duel.answered ? ' disabled' : ''}><b>${esc(pn(c.name))}</b><small>${esc(pn(c.provName || ''))}</small>${duel.answered ? `<span class="v">${esc(duelVal(m, v))}</span>` : ''}</button>`;
   body.innerHTML = `
     <div class="gm-sub">${t('哪座城市的 <b>{m}</b> 更高？连对计分，答错重来。', { m: esc(m.label) })}</div>
     <div class="gm-duel">${card(a, va, 'a')}<span class="vs">VS</span>${card(b, vb, 'b')}</div>
     <div class="gm-score"><span>${t('本轮 <b>{n}</b>', { n: duel.score })}</span><span>${t('最高 <b>{n}</b>', { n: best })}</span></div>
+    ${duel.answered && APP.openTwins ? `<div class="gm-twins">${[a, b].map((c) => `<button class="link" type="button" data-tw-open="${c.adcode}" title="${esc(t('打开城市视图，看 9 项指标最相似的 3 座城市'))}">🪞 ${esc(t('{city}的孪生城市', { city: pn(c.name) }))}</button>`).join('')}</div>` : ''}
     ${duel.answered ? `<div class="gm-acts"><button class="btn gm-next" type="button">${duel.last ? t('下一题 ▶') : t('再来一局 ↻')}</button></div>` : ''}
     <div class="gm-note">${t('数据：人口为 2025 年末（不含估算值的城市）；GDP、人均 GDP 为 2025；收入为各市最新公报；大学文化程度为七普 2020；产出为本图合成点数。')}</div>`;
   body.querySelectorAll('.gm-city').forEach((btn) => btn.onclick = () => {
@@ -229,8 +232,10 @@ function renderDuel() {
 
 // ---------- 弹窗 ----------
 let tab = 'daily';
-async function open(which) {
+// opts.pair = [adcode, adcode]：城市对决直接出这两座城市的题（孪生城市入口）
+async function open(which, opts = {}) {
   if (which) tab = which;
+  if (opts.pair) { duel.q = null; duel.pair = opts.pair; }
   const root = APP.openModal(`<div id="game"><header class="gm-head"><span class="gm-title">${t('🎯 游戏')}</span><span class="gm-tabs" role="tablist"><button type="button" role="tab" data-tab="daily">${t('每日猜地块')}</button><button type="button" role="tab" data-tab="duel">${t('城市对决')}</button></span></header><div class="gm-pane"><div class="gm-loading">${t('正在载入数据…')}</div></div></div>`);
   root.closest('.modal-card')?.classList.add('gm-card');
   const sync = () => root.querySelectorAll('.gm-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));

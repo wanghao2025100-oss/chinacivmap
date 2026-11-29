@@ -259,3 +259,5 @@ html:not([lang^="zh"]) .cv-medal span { text-align: center; line-height: 1.2; ov
 html:not([lang^="zh"]) .cv-yt span, html:not([lang^="zh"]) .cv-yt small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html:not([lang^="zh"]) .cv-dfacts span, html:not([lang^="zh"]) .cv-hl .l { overflow-wrap: anywhere; }
 html:not([lang^="zh"]) .cv-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* 弹窗（百科、游戏、分享卡片等）打开时临时隐藏城市面板：面板挂在 body 上，与 #modal 不在同一层叠上下文，z-index 压不住；关闭弹窗后恢复 */
+body:has(#modal:not(.hidden)) .cv-dock { visibility: hidden; }
