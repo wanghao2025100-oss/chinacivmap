@@ -346,6 +346,8 @@ export async function install(a) {
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', () => { if (cur) { layoutDock(); fitTabs(); } });
   document.fonts?.addEventListener?.('loadingdone', () => { if (cur) fitTabs(); });
+  // 首次访问时面板可能在帮助弹窗等遮挡下渲染（宽度 0，量不到）：面板尺寸变化时再量
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (cur) fitTabs(); }).observe(dock);
   // 后退到不含城市视图的地址：关闭（urlstate 只关模态框里的旧城市视图）
   const onNav = () => { if (cur && !/(^|[#&])view=city(&|$)/.test(location.hash)) closeCity({ restore: false }); };
   window.addEventListener('popstate', onNav); window.addEventListener('hashchange', onNav);
