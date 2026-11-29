@@ -38,6 +38,9 @@ const S = {
   byProv: false,          // 按省份着色
   brush: null,            // 框选结果：Set<单位下标> | null
   brushRect: null,        // 拖动中的矩形 [x0, y0, x1, y1]（画布坐标）
+  place: '',              // 点省名 / 城市旗标选中的地名（框选结果来自地图时显示在收起条上）
+  metaOpen: false,        // 手机：X / Y 说明卡是否展开
+  autoMin: false,         // 手机：因城市 / 省抽屉弹出而自动收起
 };
 let view = [];           // 当前筛选 + 排序后的单位下标（散点图）
 let tview = [];          // 表格 / CSV 的行：有框选时只含框选结果
@@ -54,7 +57,12 @@ export async function install(a) {
   app.topButtons(t('探索'), t('数据探索器：任意县 / 市 / 省数据列 → 表格 + 散点图，联动地图'), () => toggle());
   // 放在最前面：城市中心格会被城市视图接走（返回 true），探索器也要先收到；本处理器总是返回 false，不挡后面的
   app.onHexClick.unshift((i) => { if (S.open && T) selectFromHex(i); return false; });
-  window.addEventListener('resize', () => { if (S.open && T) { renderHead(); drawScatter(); renderRows(); } });
+  // 省名水印 / 城市旗标的点击不走 onHexClick（banners.js 先 hitTest 并直接打开省 / 城视图）：单独接一下
+  (app.onPlaceClick = app.onPlaceClick || []).push((kind, ad) => { if (S.open && T) selectFromPlace(kind, ad); });
+  // 手机：城市 / 省底部抽屉弹出时自动收起，收起条贴在抽屉上方
+  let sheetRaf = 0; const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => syncSheet()) : null; const watched = new Set();
+  new MutationObserver(() => { cancelAnimationFrame(sheetRaf); sheetRaf = requestAnimationFrame(() => { for (const el of document.querySelectorAll('.cv-dock, #pv-panel')) if (ro && !watched.has(el)) { watched.add(el); ro.observe(el); } syncSheet(); }); }).observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true });
+  window.addEventListener('resize', () => { syncSheet(); if (S.open && T) { renderHead(); drawScatter(); renderRows(); } });
   app.addEscLayer?.(26, () => S.open && !!S.brush, () => clearBrush());
   app.openExplorer = (o) => toggle(true, o);
   // 只读快照（其他模块 / 测试用）
@@ -113,7 +121,9 @@ function insetMap() {
 }
 function close() {
   S.open = false; root?.classList.add('hidden'); document.querySelector('#app')?.classList.remove('ex-open'); app.releaseDrawer?.('explorer');
-  S.sel = -1; S.hover = -1; S.brush = null; S.brushRect = null; setMapHighlight(-1);
+  S.sel = -1; S.hover = -1; S.brush = null; S.brushRect = null; S.place = ''; setMapHighlight(-1);
+  if (root) { root.classList.remove('ex-above'); root.style.bottom = ''; }
+  if (S.autoMin) { S.autoMin = false; S.min = false; root?.classList.remove('min'); }
   writeUrl();
 }
 
@@ -126,6 +136,7 @@ function build() {
     <b class="ex-title">${t('数据探索器')}</b>
     <div class="ex-tabs">${Object.entries(LEVELS).map(([k, L]) => `<button data-lv="${k}">${L.label}<small></small></button>`).join('')}</div>
     <span class="ex-sp"></span>
+    <button class="ex-selchip" hidden></button>
     <button class="ex-ic ex-min" title="${t('收起 / 展开')}">▾</button>
     <button class="ex-ic ex-close" title="${t('关闭')}">×</button>
   </div>
@@ -158,7 +169,11 @@ function build() {
     table: $('.ex-table'), thead: $('.ex-thead'), tbody: $('.ex-tbody'), picker: $('.ex-picker'),
   };
   $('.ex-close').onclick = () => close();
-  $('.ex-min').onclick = () => { S.min = !S.min; root.classList.toggle('min', S.min); if (!S.min) { drawScatter(); renderRows(); } };
+  $('.ex-min').onclick = () => setMin(!S.min);
+  // 收起条上的「已选中：…」：点它展开回到散点
+  $('.ex-selchip').onclick = () => setMin(false);
+  // 手机：X / Y 说明卡默认折叠，点标题展开
+  els.meta.addEventListener('click', (e) => { if (e.target.closest('a, summary, details')) return; const h = e.target.closest('.ex-ct'); if (!h || window.innerWidth > 720) return; S.metaOpen = !S.metaOpen; els.meta.classList.toggle('open', S.metaOpen); });
   root.querySelectorAll('[data-lv]').forEach((b) => b.onclick = () => setLevel(b.dataset.lv));
   root.querySelectorAll('.ex-pick').forEach((b) => b.onclick = () => openPicker({ title: t('选择 {ax} 轴列（仅数值列）', { ax: b.dataset.ax.toUpperCase() }), numericOnly: true, current: S[b.dataset.ax][S.level], onPick: (k) => { S[b.dataset.ax][S.level] = k; savePrefs(); refreshAll(); } }));
   root.querySelectorAll('[data-log]').forEach((c) => c.onchange = () => { S[c.dataset.log === 'x' ? 'logX' : 'logY'] = c.checked; savePrefs(); drawScatter(); });
@@ -188,11 +203,14 @@ function build() {
   els.plegend.addEventListener('click', (e) => { const b = e.target.closest('[data-pv]'); if (!b || S.level === 'province') return; S.prov = S.prov === b.dataset.pv ? '' : b.dataset.pv; els.prov.value = S.prov; recompute(); });
   // 预设组合
   els.presets.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-preset]'); if (!b || b.disabled) return;
-    const p = PRESETS().find((x) => x.id === b.dataset.preset), l = S.level, cat = catalog(l);
-    const pick = (ks) => ks.find((k) => cat.byKey.get(k)?.numeric);
-    S.x[l] = pick(p.x); S.y[l] = pick(p.y); S.logX = p.logX; S.logY = p.logY; S.brush = null;
-    savePrefs(); refreshAll();
+    const b = e.target.closest('[data-preset]'); if (!b) return;
+    const p = PRESETS().find((x) => x.id === b.dataset.preset);
+    // 当前层级没有这两列：切到第一个两列都有的层级再套用
+    const l = presetLevel(p); if (!l) return;
+    const cat = catalog(l), pick = (ks) => ks.find((k) => cat.byKey.get(k)?.numeric);
+    S.x[l] = pick(p.x); S.y[l] = pick(p.y); S.logX = p.logX; S.logY = p.logY; S.brush = null; S.place = '';
+    savePrefs();
+    if (l !== S.level) { setLevel(l); writeUrl(); } else refreshAll();
   });
   // 框选条（散点下方状态行里的按钮）
   els.hint.addEventListener('click', (e) => {
@@ -238,15 +256,15 @@ function finishBrush(d) {
   const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
   const set = new Set();
   for (let j = 0; j < plot.px.length; j++) { const x = plot.px[j], y = plot.py[j]; if (x >= x0 && x <= x1 && y >= y0 && y <= y1) set.add(plot.ks[j]); }
-  S.brush = set.size ? set : null; S.sel = -1; S.hover = -1;
+  S.brush = set.size ? set : null; S.sel = -1; S.hover = -1; S.place = '';
   setMapHighlight(-1);
   applyTableView(); renderHead(); renderRows(); drawScatter(); renderStatus();
   if (set.size) app.announce?.(t('已框选 {n} 个单位，地图已高亮', { n: set.size }));
 }
 function clearBrush() {
   if (!S.brush && !S.brushRect) return;
-  S.brush = null; S.brushRect = null;
-  setMapHighlight(S.sel);
+  S.brush = null; S.brushRect = null; S.place = '';
+  setMapHighlight(S.sel); renderChip();
   applyTableView(); renderHead(); renderRows(); drawScatter(); renderStatus();
 }
 function applyTableView() { tview = S.brush ? view.filter((k) => S.brush.has(k)) : view; }
@@ -339,9 +357,48 @@ function tableCols() {
 }
 
 // ---------- 层级切换 / 刷新 ----------
+// 预设可用的层级：当前层级两列都有就用当前层级，否则按 县 → 市 → 省 → 地块 取第一个两列都有的
+function presetLevel(p) {
+  const has = (l, ks) => { const cat = catalog(l); return ks.some((k) => cat.byKey.get(k)?.numeric); };
+  const ok = (l) => has(l, p.x) && has(l, p.y);
+  return ok(S.level) ? S.level : Object.keys(LEVELS).find(ok) || null;
+}
+// ---------- 收起 / 手机底部抽屉 ----------
+function setMin(v) {
+  // 手机：展开时先收起盖在下面的城市 / 省抽屉（两者都是底部弹层，不能同时展开）
+  if (!v && sheet()) { if (app.state?.cityView != null) app.closeCity?.({ restore: false }); else app.closeProvince?.(); }
+  S.min = v; S.autoMin = false; root.classList.toggle('min', v);
+  syncSheet(); renderChip();
+  if (!v) { drawScatter(); renderRows(); }
+}
+// 手机上可见的城市 / 省底部抽屉
+function sheet() {
+  if (window.innerWidth > 720) return null;
+  return [...document.querySelectorAll('.cv-dock, #pv-panel')].find((el) => !el.classList.contains('hidden') && el.offsetHeight > 0) || null;
+}
+function syncSheet() {
+  if (!root || !S.open) return;
+  const sh = sheet();
+  if (sh) {
+    if (!S.min && !root.classList.contains('ex-above')) { S.min = true; S.autoMin = true; root.classList.add('min'); }
+    if (S.min) { root.classList.add('ex-above'); root.style.bottom = Math.max(0, window.innerHeight - sh.getBoundingClientRect().top) + 'px'; }
+    else { root.classList.remove('ex-above'); root.style.bottom = ''; }
+  } else {
+    root.classList.remove('ex-above'); root.style.bottom = '';
+    if (S.autoMin) { S.autoMin = false; S.min = false; root.classList.remove('min'); if (T) { drawScatter(); renderRows(); } }
+  }
+  renderChip();
+}
+function renderChip() {
+  const b = root?.querySelector('.ex-selchip'); if (!b) return;
+  const U = T ? units() : [];
+  const name = S.sel >= 0 && U[S.sel] ? U[S.sel].dname : S.brush && S.place ? S.place : '';
+  b.hidden = !(S.min && name);
+  if (name) { b.textContent = t('已选中：{name}', { name }); b.title = t('展开数据探索器，回到散点图'); }
+}
 function setLevel(level, first) {
   if (!first && level === S.level) return;
-  S.level = level; S.sel = -1; S.hover = -1; S.brush = null; S.brushRect = null; setMapHighlight(-1);
+  S.level = level; S.sel = -1; S.hover = -1; S.brush = null; S.brushRect = null; S.place = ''; setMapHighlight(-1);
   ensureAxes(); savePrefs();
   root.querySelectorAll('[data-lv]').forEach((b) => { b.classList.toggle('on', b.dataset.lv === level); b.querySelector('small').textContent = units(b.dataset.lv).length.toLocaleString(LOCALE); });
   // 省份筛选
@@ -360,8 +417,7 @@ async function refreshAll() {
   }
   const cx = col(S.x[l]), cy = col(S.y[l]);
   // 预设按钮：当前层级两列都在才可点
-  const cat = catalog(l), has = (ks) => ks.some((k) => cat.byKey.get(k)?.numeric);
-  els.presets.innerHTML = `<span class="ex-pl">${t('常用组合')}</span>` + PRESETS().map((p) => { const ok = has(p.x) && has(p.y); const on = ok && p.x.includes(S.x[l]) && p.y.includes(S.y[l]); return `<button class="ex-btn ex-preset${on ? ' on' : ''}" data-preset="${p.id}"${ok ? '' : ` disabled title="${esc(t('当前层级没有这两列'))}"`}>${esc(p.label)}</button>`; }).join('');
+  els.presets.innerHTML = `<span class="ex-pl">${t('常用组合')}</span>` + PRESETS().map((p) => { const pl = presetLevel(p); if (!pl) return ''; const on = pl === l && p.x.includes(S.x[l]) && p.y.includes(S.y[l]); return `<button class="ex-btn ex-preset${on ? ' on' : ''}" data-preset="${p.id}"${pl === l ? '' : ` title="${esc(t('当前层级没有这两列，将切换到{level}', { level: LEVELS[pl].label }))}"`}>${esc(p.label)}</button>`; }).join('');
   els.byprov.checked = S.byProv;
   root.querySelector('[data-ax="x"]').innerHTML = cx ? `${esc(cx.label)}${cx.unit ? `<small>${esc(t(cx.unit))}</small>` : ''}` : t('（无数值列）');
   root.querySelector('[data-ax="y"]').innerHTML = cy ? `${esc(cy.label)}${cy.unit ? `<small>${esc(t(cy.unit))}</small>` : ''}` : t('（无数值列）');
@@ -430,6 +486,7 @@ function renderMeta() {
   const l = S.level;
   const noHex = l === 'county' ? units().filter((u) => u.own && !u.own.length).length : 0;
   const extra = noHex ? ' ' + t('另有 {n} 个面积小于一格（约 541 km²）的区县在网格上没有独立格子，上图时看不到它们的值，点击时只定位到驻地附近的格子。', { n: noHex.toLocaleString(LOCALE) }) : '';
+  els.meta.classList.toggle('open', S.metaOpen);
   els.meta.innerHTML = metaCard('X', col(S.x[l])) + metaCard('Y', col(S.y[l])) + `<div class="ex-res">${LEVELS[l].res}${extra}</div>`;
 }
 
@@ -642,12 +699,32 @@ function flyTo(u) {
   setMapHighlight(S.sel);
   m.redraw();
 }
+// 地图 → 散点：点省名水印 / 城市旗标。同级（或更粗的层级）直接选中那个单位；更细的层级把属于它的单位全部框选
+function selectFromPlace(kind, ad) {
+  const l = S.level, U = units(), g = store.grid;
+  const prov = kind === 'province' ? ad : g.cities[ad]?.prov;
+  const name = pn(kind === 'province' ? store.provName(ad) : store.cityName(ad));
+  if (l === 'province' || (l === 'city' && kind === 'city')) {
+    const k = U.findIndex((u) => u.ad === String(l === 'province' ? prov : ad)); if (k < 0) return;
+    if (S.brush) { S.brush = null; applyTableView(); renderHead(); renderStatus(); }
+    S.sel = k; S.place = ''; setMapHighlight(k); scrollToUnit(k); drawScatter(); renderChip();
+    app.announce?.(t('散点图已标出：{name}', { name: U[k].dname }));
+    return;
+  }
+  const inside = (u, k) => kind === 'province' ? u.prov === ad : l === 'county' ? store.counties[k]?.city === ad : store.countyOfHex(u.num)?.city === ad;
+  const set = new Set(); U.forEach((u, k) => { if (inside(u, k)) set.add(k); });
+  if (!set.size) return;
+  S.brush = set; S.sel = -1; S.hover = -1; S.place = name;
+  setMapHighlight(-1);
+  applyTableView(); renderHead(); renderRows(); drawScatter(); renderStatus(); renderChip();
+  app.announce?.(t('已选中{name}的 {n} 个单位，散点图已高亮', { name, n: set.size }));
+}
 // 地图 → 散点：点格子后，当前层级里对应的单位在散点图上画圈标名，表格滚到该行
 function selectFromHex(i) {
   const c = store.countyOfHex(i); if (!c) return;
   const ad = String(S.level === 'hex' ? i : S.level === 'county' ? c.adcode : S.level === 'city' ? c.city : c.prov);
   const k = units().findIndex((u) => u.ad === ad); if (k < 0) return;
-  S.sel = k; setMapHighlight(k); scrollToUnit(k); drawScatter();
+  S.sel = k; S.place = ''; setMapHighlight(k); scrollToUnit(k); drawScatter(); renderChip();
   const inPlot = plot && plot.ks.indexOf(k) >= 0;
   app.announce?.(inPlot ? t('散点图已标出：{name}', { name: units()[k].dname }) : t('{name} 在当前 X / Y 列没有数值，散点图里没有这个点', { name: units()[k].dname }));
   if (!inPlot) { els.tip.innerHTML = `<b>${esc(units()[k].dname)}</b><div>${t('X 或 Y 列没有数值，散点图里没有这个点')}</div>`; els.tip.classList.remove('hidden'); els.tip.style.left = '60px'; els.tip.style.top = '8px'; }

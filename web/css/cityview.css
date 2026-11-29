@@ -60,6 +60,18 @@
 .cv-tabs button span { font-size: 13px; line-height: 1; }
 .cv-tabs button:hover { color: var(--gold-bright); }
 .cv-tabs button.on { color: var(--gold-bright); border-color: rgba(201, 164, 92, 0.6); background: linear-gradient(rgba(201, 164, 92, 0.28), rgba(201, 164, 92, 0.08)); }
+.cv-tabs button i { font-style: normal; white-space: nowrap; }
+/* 放不下时（fitTabs 判定）：先收紧，再只给当前标签留文字 */
+.cv-tabs.tight { gap: 1px; }
+.cv-tabs.tight button { padding: 3px 4px; font-size: 11px; gap: 3px; }
+.cv-tabs.tight button span { font-size: 12px; }
+.cv-tabs.icons button { flex: 1 1 auto; min-width: 26px; }
+.cv-tabs.icons button:not(.on) i { display: none; }
+.cv-tabs.icons button.on i { max-width: 7.5em; overflow: hidden; text-overflow: ellipsis; }
+/* 仍可横向滚动时的渐隐边缘（右侧留出关闭按钮的位置） */
+.cv-tabs.fade-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 72px), transparent calc(100% - 40px)); mask-image: linear-gradient(90deg, #000 calc(100% - 72px), transparent calc(100% - 40px)); }
+.cv-tabs.fade-l { -webkit-mask-image: linear-gradient(90deg, transparent 4px, #000 28px); mask-image: linear-gradient(90deg, transparent 4px, #000 28px); }
+.cv-tabs.fade-l.fade-r { -webkit-mask-image: linear-gradient(90deg, transparent 4px, #000 28px, #000 calc(100% - 72px), transparent calc(100% - 40px)); mask-image: linear-gradient(90deg, transparent 4px, #000 28px, #000 calc(100% - 72px), transparent calc(100% - 40px)); }
 
 .cv-h3 { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; font: 700 13px var(--serif); letter-spacing: 0.18em; color: var(--gold); scroll-margin-top: 70px; }
 .cv-h3::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }

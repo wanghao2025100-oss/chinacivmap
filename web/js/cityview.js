@@ -344,7 +344,7 @@ export async function install(a) {
     if (hit) scrollToDistrict(hit.k);
   });
   window.addEventListener('keydown', onKey, true);
-  window.addEventListener('resize', () => { if (cur) layoutDock(); });
+  window.addEventListener('resize', () => { if (cur) { layoutDock(); fitTabs(); } });
   // 后退到不含城市视图的地址：关闭（urlstate 只关模态框里的旧城市视图）
   const onNav = () => { if (cur && !/(^|[#&])view=city(&|$)/.test(location.hash)) closeCity({ restore: false }); };
   window.addEventListener('popstate', onNav); window.addEventListener('hashchange', onNav);
@@ -790,7 +790,9 @@ function spy() {
   let on = TABS[0][0];
   for (const [id] of TABS) { const s = dock.querySelector('#cv-s-' + id); if (s && s.offsetTop <= y) on = id; }
   if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) on = TABS[TABS.length - 1][0];
-  tabs.querySelectorAll('[data-cv-tab]').forEach((b) => b.classList.toggle('on', b.dataset.cvTab === on));
+  let changed = false;
+  tabs.querySelectorAll('[data-cv-tab]').forEach((b) => { const v = b.dataset.cvTab === on; if (b.classList.contains('on') !== v) changed = true; b.classList.toggle('on', v); });
+  if (changed && tabs.classList.contains('icons')) { const b = tabs.querySelector('.on'); b?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); fadeTabs(); }
 }
 function scrollToDistrict(k) {
   const el = dock.querySelector(`[data-cv-d="${k}"]`); if (!el) return;
@@ -809,7 +811,8 @@ function renderDock(c) {
   dock.style.setProperty('--pc', provColor(c.prov));
   dock.classList.remove('hidden'); document.body.classList.add('cv-open');
   dock.querySelectorAll('.cv-pict').forEach((row) => { const f = row.querySelector('.cv-fig'); if (f) readout(f); });
-  spy();
+  spy(); fitTabs();
+  dock.querySelector('.cv-tabs')?.addEventListener('scroll', fadeTabs, { passive: true });
 }
 
 function headerHtml(c) {
@@ -846,7 +849,22 @@ function headerHtml(c) {
     <div class="cv-medal-note">${t('全国地级单位中的排名（港澳台、无数据者不排）。人口按 2025 年末常住人口排名（多数转引自各市统计公报，少数按全省余额估算）；人均 GDP 优先用官方公布值。人口增长 = 七普 ÷ 六普 − 1。')}</div>
   </header>`;
 }
-function tabsHtml() { return `<nav class="cv-tabs">${TABS.map(([id, l, ic]) => `<button data-cv-tab="${id}"><span>${ic}</span>${l}</button>`).join('')}</nav>`; }
+function tabsHtml() { return `<nav class="cv-tabs">${TABS.map(([id, l, ic]) => `<button data-cv-tab="${id}" title="${esc(l)}" aria-label="${esc(l)}"><span aria-hidden="true">${ic}</span><i>${l}</i></button>`).join('')}</nav>`; }
+// 标签放不下时逐级收紧：先缩间距 / 字号，再只给当前标签留文字；仍需横向滚动时加左右渐隐提示
+function fitTabs() {
+  const tabs = dock.querySelector('.cv-tabs'); if (!tabs || !tabs.offsetWidth) return;
+  tabs.classList.remove('tight', 'icons');
+  const over = () => tabs.scrollWidth > tabs.clientWidth + 1;
+  if (over()) tabs.classList.add('tight');
+  if (over()) tabs.classList.add('icons');
+  fadeTabs();
+}
+function fadeTabs() {
+  const tabs = dock.querySelector('.cv-tabs'); if (!tabs) return;
+  const max = tabs.scrollWidth - tabs.clientWidth;
+  tabs.classList.toggle('fade-l', max > 1 && tabs.scrollLeft > 1);
+  tabs.classList.toggle('fade-r', max > 1 && tabs.scrollLeft < max - 1);
+}
 const h3 = (id, ic, title, small = '') => `<h3 id="cv-s-${id}" class="cv-h3"><span class="cv-h3i">${ic}</span>${title}${small ? ` <small>${small}</small>` : ''}</h3>`;
 
 // ---------- 市民 ----------

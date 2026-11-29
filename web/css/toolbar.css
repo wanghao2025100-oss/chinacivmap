@@ -202,7 +202,14 @@ body:has(#panel:not(.hidden)) #lens-area { right: 394px; }
   .dk-pick.on { max-width: 92px; }
   .dk-sep { display: none; }
   #lens-area #legend.lg-terrain:not(.expanded) { display: none; }
+  /* 3D 按钮只留「3D」图标；按钮再紧一点，整条落在 390 宽内 */
+  .dk-3d:not(.on) .dk-l { display: none; }
+  #dock { gap: 2px; padding-left: 3px; padding-right: 3px; }
+  .dk-btn { padding: 0 6px; }
+  .dk-q.on .dk-l, .dk-res.on .dk-l { max-width: 4.5em; }
 }
+/* 很窄的屏（译文较长时）：资源按钮也只留图标，只有当前视角保留文字 */
+@media (max-width: 420px) { .dk-res .dk-l { display: none; } }
 /* 选择卡紧凑化：短名 + 小徽章，全部分组在 100vh − 140 px 内放得下 */
 .tb-picker .lp-grid { gap: 8px 14px; }
 .tb-picker .lp-g h4 { margin-bottom: 4px; }

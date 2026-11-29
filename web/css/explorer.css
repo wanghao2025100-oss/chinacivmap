@@ -139,7 +139,6 @@
 .ex-presets { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .ex-pl { color: var(--muted); font-size: 11.5px; margin-right: 2px; }
 .ex-preset.on { background: #3d2f10; border-color: #8a6a22; color: var(--gold-2); }
-.ex-preset:disabled { opacity: 0.4; cursor: not-allowed; }
 .ex-plot canvas { touch-action: none; }
 .ex-hint { position: absolute; top: 4px; right: 8px; z-index: 1; pointer-events: none; color: #6f8097; font-size: 11px; white-space: nowrap; }
 .ex-plot.brushed .ex-hint { pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 6px; background: #0d1824e8; border: 1px solid #8a6a22; color: var(--text); }
@@ -155,4 +154,31 @@
   .ex-presets .ex-pl { display: none; }
   .ex-hint { font-size: 10.5px; }
   .ex-plegend { max-height: 48px; }
+}
+
+/* 收起条上的「已选中：…」（点它展开回到散点） */
+.ex-selchip { flex: 0 1 auto; min-width: 0; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #3d2f10; border: 1px solid #8a6a22; border-radius: 10px; color: var(--gold-2); font-size: 11.5px; padding: 2px 9px; cursor: pointer; }
+.ex-selchip:hover { border-color: var(--gold-2); }
+@media (max-width: 720px) {
+  /* 城市 / 省抽屉弹出时：收起条贴在抽屉上方（bottom 由 JS 按抽屉高度设置） */
+  #explorer.ex-above { top: auto; border-radius: 10px 10px 0 0; box-shadow: 0 -4px 16px #0009; }
+  #explorer.min:has(.ex-selchip:not([hidden])) .ex-head .ex-tabs { display: none; }
+  #explorer.min .ex-selchip { max-width: none; flex: 1 1 auto; text-align: left; }
+  /* X / Y 说明卡默认折叠（只留标题行），点标题展开，让散点图在首屏可见 */
+  .ex-meta:not(.open) .ex-desc, .ex-meta:not(.open) .ex-src, .ex-meta:not(.open) .ex-res { display: none; }
+  .ex-meta .ex-ct { cursor: pointer; }
+  .ex-meta .ex-ct::after { content: '▸'; margin-left: auto; color: var(--muted); font-size: 11px; }
+  .ex-meta.open .ex-ct::after { content: '▾'; }
+  .ex-meta:not(.open) .ex-card { padding: 4px 8px; }
+  .ex-plot { min-height: 200px; }
+  /* 首屏留给散点：标题省掉、层级按钮不换行，工具行 / 预设行横向滚动，折叠的说明卡并排且只留列名 */
+  #explorer:not(.min) .ex-title { display: none; }
+  .ex-head .ex-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ex-head .ex-tabs button { flex: none; padding: 3px 6px; }
+  .ex-axis.ex-tools, .ex-presets { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .ex-axis.ex-tools > *, .ex-presets > * { flex: none; }
+  .ex-meta:not(.open) { grid-template-columns: 1fr 1fr; }
+  .ex-meta:not(.open) .ex-ct { flex-wrap: nowrap; }
+  .ex-meta:not(.open) .ex-ct b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ex-meta:not(.open) .ex-unit, .ex-meta:not(.open) .ex-n, .ex-meta:not(.open) .ex-flag { display: none; }
 }

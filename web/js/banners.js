@@ -487,6 +487,8 @@ export async function install(app) {
   const origClick = MAP.onClick, origHover = MAP.onHover;
   MAP.onClick = (i, e) => {
     const h = e ? hitTest(e.offsetX, e.offsetY) : null;
+    // 其他模块（如数据探索器）也要知道点了哪个省 / 城：先通知，再照常打开省 / 城视图
+    if (h) for (const f of APP.onPlaceClick || []) { try { f(h.kind, h.ad); } catch (err) { console.warn(err); } }
     if (h?.kind === 'city') { MAP.selected = BYAD.get(h.ad)?.c.hex ?? MAP.selected; MAP.requestFrame(); openCity(h.ad); return; }
     if (h?.kind === 'province') { openProvince(h.ad); return; }
     origClick && origClick(i, e);
