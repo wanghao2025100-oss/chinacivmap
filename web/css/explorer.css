@@ -134,3 +134,25 @@
 .ex-btn { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ex-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ex-tabs { flex-wrap: wrap; min-width: 0; }
+
+/* 常用组合 / 按省份着色 / 框选（散点 ↔ 地图联动） */
+.ex-presets { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.ex-pl { color: var(--muted); font-size: 11.5px; margin-right: 2px; }
+.ex-preset.on { background: #3d2f10; border-color: #8a6a22; color: var(--gold-2); }
+.ex-preset:disabled { opacity: 0.4; cursor: not-allowed; }
+.ex-plot canvas { touch-action: none; }
+.ex-hint { position: absolute; top: 4px; right: 8px; z-index: 1; pointer-events: none; color: #6f8097; font-size: 11px; white-space: nowrap; }
+.ex-plot.brushed .ex-hint { pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 6px; background: #0d1824e8; border: 1px solid #8a6a22; color: var(--text); }
+.ex-hint .ex-bsel b { color: var(--gold-2); }
+.ex-hint button { background: #15263a; border: 1px solid #27405a; border-radius: 5px; color: var(--text); padding: 2px 7px; font-size: 11.5px; cursor: pointer; }
+.ex-hint button:hover { border-color: var(--gold); color: var(--gold-2); }
+.ex-plegend { flex: none; display: flex; flex-wrap: wrap; gap: 3px 4px; max-height: 66px; overflow: auto; }
+.ex-plegend button { display: inline-flex; align-items: center; gap: 4px; background: #0d1824; border: 1px solid #22384f; border-radius: 10px; padding: 1px 7px 1px 5px; font-size: 11px; color: var(--text); cursor: pointer; }
+.ex-plegend button.on { border-color: var(--gold); color: var(--gold-2); }
+.ex-plegend i { width: 9px; height: 9px; border-radius: 50%; }
+.ex-plegend small { color: var(--muted); }
+@media (max-width: 720px) {
+  .ex-presets .ex-pl { display: none; }
+  .ex-hint { font-size: 10.5px; }
+  .ex-plegend { max-height: 48px; }
+}

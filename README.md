@@ -44,6 +44,7 @@ What you can do on the site:
 - Switch the interface language from the 🌐 button in the top bar (8 languages). Province, prefecture and county names are romanized consistently (Hanyu Pinyin for English / Spanish / French, Palladius Cyrillic for Russian, Korean transliteration, Japanese kanji); the first visit follows the browser language, and `?lang=xx` in a link picks one. Data proper nouns such as scenic spots and universities, and the advisors' long-form analysis, stay in Chinese.
 - Switch to the **3D view** with the 3D button in the bottom-right toolbar: every hex is extruded by its mean elevation (15× vertical exaggeration), and city hexes get tower clusters whose height follows 2025 GDP and population. The current lens colours carry over; drag to pan, right-drag (or two fingers) to rotate, scroll / pinch to zoom; the camera is saved in the link (`3d=` in the URL), and the 2D button switches back. three.js is downloaded only the first time 3D is opened.
 - Every city view has **Twin cities**: the 3 most similar prefecture-level cities on 9 indicators (population, GDP per capita, disposable income, secondary / tertiary shares, urbanization, college education, number of universities, mean elevation), standardized nationwide and compared by Euclidean distance, with a similarity score and a side-by-side table. One click makes a 1080×1350 PNG share card (city name, population, GDP, income, the twins and a link that opens straight to this section); each twin can be played against in the **City Duel**, and the duel links back to both cities' twins.
+- The **Data Explorer** (🧭 Explore, in the advisors bar) plots any two numeric columns against each other for every county, prefecture, province or 25 km tile, with a sortable table, Pearson r, presets such as "income per capita × education", and optional colouring by province. Drag a box on the scatter plot to highlight those units on the map (the table and CSV export then contain only the selection; Esc clears it); click a tile on the map to mark its unit in the scatter plot. Works with touch on phones; the axes are saved in the link (`ex=` in the URL).
 
 ### Data sources
 
@@ -157,6 +158,7 @@ The repository is about 95 MB, mostly JSON data (`data/` ≈ 47 MB, `web/data/` 
 - 点顶栏 🌐 切换界面语言（简体中文、繁體中文、English、日本語、한국어、Español、Français、Русский）。省、市、县名按统一规则转写：英 / 西 / 法用汉语拼音，俄文用巴拉第转写，韩文按外来语标记法，日文用日文汉字；首次访问按浏览器语言选择，链接里的 `?lang=xx` 可指定语言。景点、大学等数据专名和顾问团的长篇分析保留中文。
 - 点右下角工具条的「3D」切换到**立体视角**：每个六边形按格内平均海拔挤出成柱体（竖向夸张 15 倍），城市格按 2025 年 GDP 与人口叠加楼群高度；沿用当前视角的配色，拖动平移、右键拖动（或双指）旋转、滚轮 / 双指缩放，镜头位置写进分享链接（地址里的 `3d=`），点「2D」切回平面。第一次打开 3D 时才下载 three.js。
 - 城市视图里有「**孪生城市**」：按 9 项指标（常住人口、人均 GDP、人均可支配收入、第二 / 第三产业占比、城镇化率、大学文化程度、高校数、平均海拔）在全国标准化后算欧氏距离，列出最相似的 3 座城市、相似度和逐项对比表。一键生成 1080×1350 的分享卡片（PNG，含城市名、人口 / GDP / 收入三项核心数据、孪生城市和直达本节的链接）；每个孪生城市都能直接进入「城市对决」，对决答题后也能跳到两座城市的孪生城市。
+- **数据探索器**（顾问团选择条里的「🧭 探索」）：任选两个数值列，对全部区县、地级、省级单位或 25 km 地块画散点图，附可排序表格、Pearson r、「人均收入 × 教育水平」等常用组合，可按省份着色。在散点图上拖框「框选」，地图高亮这些单位，表格与 CSV 导出只剩框选结果（Esc 清除）；点地图上的格，散点图标出它所属的单位。手机可用手指框选；X / Y 写进分享链接（地址里的 `ex=`）。
 
 ### 数据来源
 

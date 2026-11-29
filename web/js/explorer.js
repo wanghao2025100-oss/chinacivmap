@@ -1,5 +1,13 @@
-// 数据探索器：任意县 / 地级 / 省级列 → 可排序筛选的表格 + 散点图，与主地图联动。
-// 数据全部来自 data/table.json（由 pipeline/90-bundle.mjs 从 data/layers/*.json 的 county/city/province 列打包）。
+// 数据探索器：任意县 / 地级 / 省级 / 地块（25 km 格）列 → 可排序筛选的表格 + 散点图，与主地图联动。
+// 数据：县 / 市 / 省来自 data/table.json（由 pipeline/90-bundle.mjs 从 data/layers/*.json 的 county/city/province 列打包）；
+//       地块来自各图层的 hex 字段（data/layers/<id>.json，按所选列按需载入）。不新增数据源。
+// 联动：
+//   散点 → 地图  悬停 / 点击高亮该单位；在散点图上拖出矩形「框选」，框中的单位在地图上高亮（其余压暗），
+//                表格与 CSV 只剩框选结果；Esc 或「清除」取消框选。触屏：单指拖动 = 框选，轻点 = 选中。
+//   地图 → 散点  点地图上的格 → 当前层级里对应的单位在散点图上画圈并标名、表格滚到该行。
+// 着色：可按省份着色（省份「玩家色」，同地图省界色带），图例点一下 = 只看该省。
+// 预设：「人均收入 × 教育水平」等常用组合（当前层级没有这两列时按钮置灰）。
+// 地址：#…&ex=<层级>~<X 列>~<Y 列>（探索器打开时写入；打开链接即恢复）。
 import { fmt, makeScale } from './scales.js';
 import { t, pn, dn, LOCALE } from './i18n.js';
 
@@ -8,19 +16,31 @@ const LEVELS = {
   county: { label: t('县级'), word: '县', kind: 'county', res: t('县级数值：每个区县一行；上图时该县所有格涂同一颜色（不是 25 km 格点分辨率）。') },
   city: { label: t('地级'), word: '市', kind: 'city', res: t('地级数值：每个地级单位（含直辖市整体、自治州、盟、省直辖县）一行；上图时该市所有格同色。') },
   province: { label: t('省级'), word: '省', kind: 'province', res: t('省级数值：每个省级单位一行；上图时整省同色，省内差异不可见。') },
+  hex: { label: t('地块'), word: '格', kind: 'hex', res: t('地块数值：每个 25 km 六边形格（中国境内）一行。不少字段由县 / 市 / 省的值摊到格上（例如收入、教育），同一单位内的格数值相同，散点会叠成竖条或横条——看列说明里的分辨率字段。') },
 };
-const DEF = { x: ['population.pop2020', 'civ.gold'], y: ['economy.gdp2025', 'civ.yieldTotal'] };
+const DEF = { x: ['population.pop2020', 'civ.gold', 'population.pop'], y: ['economy.gdp2025', 'civ.yieldTotal', 'economy.gdp'] };
+// 常用组合：每个轴给候选列（按层级取第一个存在的）
+const PRESETS = () => [
+  { id: 'inc-edu', label: t('人均收入 × 教育水平'), x: ['livelihood.income', 'livelihood.income2025'], y: ['census.collegePer100k'], logX: false, logY: false },
+  { id: 'pop-gdp', label: t('人口 × GDP'), x: ['population.pop2025', 'population.pop'], y: ['economy.gdp2025', 'economy.gdp'], logX: true, logY: true },
+  { id: 'elev-temp', label: t('海拔 × 年均气温'), x: ['terrain.elevMean'], y: ['terrain.tAnn'], logX: false, logY: false },
+];
+const RELIGION_LAYERS = new Set(['religion', 'religion_sites']);
 const LS_KEY = 'chinaciv.explorer.v1';
 
 let app, store, T = null, root = null, els = {};
 const S = {
   open: false, min: false, level: 'county',
-  x: {}, y: {}, extra: { county: [], city: [], province: [] },
+  x: {}, y: {}, extra: { county: [], city: [], province: [], hex: [] },
   logX: false, logY: false, sort: { key: '@x', dir: -1 },
   q: '', prov: '', onlyBoth: false, xmin: '', xmax: '',
   hover: -1, sel: -1,
+  byProv: false,          // 按省份着色
+  brush: null,            // 框选结果：Set<单位下标> | null
+  brushRect: null,        // 拖动中的矩形 [x0, y0, x1, y1]（画布坐标）
 };
-let view = [];           // 当前筛选 + 排序后的单位下标
+let view = [];           // 当前筛选 + 排序后的单位下标（散点图）
+let tview = [];          // 表格 / CSV 的行：有框选时只含框选结果
 const unitsCache = {}, catCache = {}, valCache = new Map();
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,34 +52,57 @@ export async function install(a) {
   const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'css/explorer.css'; document.head.appendChild(link);
   loadPrefs();
   app.topButtons(t('探索'), t('数据探索器：任意县 / 市 / 省数据列 → 表格 + 散点图，联动地图'), () => toggle());
-  app.onHexClick.push((i) => { if (S.open && T) selectFromHex(i); return false; });
+  // 放在最前面：城市中心格会被城市视图接走（返回 true），探索器也要先收到；本处理器总是返回 false，不挡后面的
+  app.onHexClick.unshift((i) => { if (S.open && T) selectFromHex(i); return false; });
   window.addEventListener('resize', () => { if (S.open && T) { renderHead(); drawScatter(); renderRows(); } });
+  app.addEscLayer?.(26, () => S.open && !!S.brush, () => clearBrush());
+  app.openExplorer = (o) => toggle(true, o);
+  // 只读快照（其他模块 / 测试用）
+  app.explorer = { state: () => ({ open: S.open, level: S.level, x: S.x[S.level], y: S.y[S.level], sel: S.sel >= 0 ? units()[S.sel]?.dname : null, selInPlot: S.sel >= 0 && !!plot && plot.ks.indexOf(S.sel) >= 0, brush: S.brush ? S.brush.size : 0 }) };
+  // 地址：ex=<层级>~<X>~<Y>
+  app.urlExtras.push({
+    serialize: () => (S.open && root && !root.classList.contains('hidden') ? `ex=${S.level}~${S.x[S.level] || ''}~${S.y[S.level] || ''}` : null),
+    apply: async (s, { initial }) => {
+      if (s.ex == null) { if (!initial && S.open) close(); return; }
+      const [lv, x, y] = String(s.ex).split('~');
+      await toggle(true, { level: LEVELS[lv] ? lv : null, x, y });
+    },
+  });
 }
+const writeUrl = () => app.urlState?.schedule?.('state');
 
 function loadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-    if (p) for (const k of ['level', 'x', 'y', 'extra', 'logX', 'logY', 'sort', 'onlyBoth']) if (p[k] !== undefined) S[k] = p[k];
+    if (p) for (const k of ['level', 'x', 'y', 'extra', 'logX', 'logY', 'sort', 'onlyBoth', 'byProv']) if (p[k] !== undefined) S[k] = p[k];
     if (!LEVELS[S.level]) S.level = 'county';
+    for (const l of Object.keys(LEVELS)) if (!Array.isArray(S.extra[l])) S.extra[l] = [];
   } catch (e) { /* 无痕模式等：忽略 */ }
 }
 function savePrefs() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify({ level: S.level, x: S.x, y: S.y, extra: S.extra, logX: S.logX, logY: S.logY, sort: S.sort, onlyBoth: S.onlyBoth })); } catch (e) { /* ignore */ }
+  try { localStorage.setItem(LS_KEY, JSON.stringify({ level: S.level, x: S.x, y: S.y, extra: S.extra, logX: S.logX, logY: S.logY, sort: S.sort, onlyBoth: S.onlyBoth, byProv: S.byProv })); } catch (e) { /* ignore */ }
+  writeUrl();
 }
 
-async function toggle(force) {
+// o：{ level, x, y }（来自地址 / 其他模块），只覆盖给出的部分
+async function toggle(force, o = null) {
   const want = force ?? !S.open;
   if (!want) { close(); return; }
   if (!root) build();
+  const wasOpen = S.open && !root.classList.contains('hidden');
   S.open = true; root.classList.remove('hidden'); document.querySelector('#app')?.classList.add('ex-open'); app.claimDrawer?.('explorer', close);
-  insetMap();
+  if (!wasOpen) insetMap();
   if (!T) {
     els.body.classList.add('loading');
     els.status.textContent = t('正在载入表格数据…');
     try { T = await store.loadTable(); } catch (e) { els.status.textContent = t('表格载入失败：{msg}', { msg: e.message }); return; }
     els.body.classList.remove('loading');
   }
+  if (o?.level) S.level = o.level;
+  if (o?.x) S.x[S.level] = o.x;
+  if (o?.y) S.y[S.level] = o.y;
   setLevel(S.level, true);
+  if (!wasOpen) writeUrl();
 }
 // 桌面：抽屉盖住地图左侧，若用户还没动过地图，把全国视图缩进右侧可见区
 function insetMap() {
@@ -70,7 +113,8 @@ function insetMap() {
 }
 function close() {
   S.open = false; root?.classList.add('hidden'); document.querySelector('#app')?.classList.remove('ex-open'); app.releaseDrawer?.('explorer');
-  S.sel = -1; S.hover = -1; setMapHighlight(null);
+  S.sel = -1; S.hover = -1; S.brush = null; S.brushRect = null; setMapHighlight(-1);
+  writeUrl();
 }
 
 // ---------- 骨架 ----------
@@ -89,10 +133,12 @@ function build() {
     <div class="ex-axes">
       <div class="ex-axis"><span class="ex-ax">X</span><button class="ex-pick" data-ax="x"></button><label class="ex-chk"><input type="checkbox" data-log="x">${t('对数')}</label><button class="ex-btn gold" data-map="x" title="${t('按 X 列给主地图着色')}">${t('在地图上显示')}</button></div>
       <div class="ex-axis"><span class="ex-ax">Y</span><button class="ex-pick" data-ax="y"></button><label class="ex-chk"><input type="checkbox" data-log="y">${t('对数')}</label><button class="ex-btn" data-map="y" title="${t('按 Y 列给主地图着色')}">${t('上图')}</button></div>
-      <div class="ex-axis ex-tools"><button class="ex-btn" data-act="swap" title="${t('交换 X / Y')}">⇄ ${t('交换')}</button><button class="ex-btn" data-act="add" title="${t('向表格添加列（含文本列）')}">＋ ${t('添加列')}</button><button class="ex-btn" data-act="csv" title="${t('下载当前筛选与排序后的表格')}">${t('CSV 下载')}</button></div>
+      <div class="ex-axis ex-tools"><button class="ex-btn" data-act="swap" title="${t('交换 X / Y')}">⇄ ${t('交换')}</button><button class="ex-btn" data-act="add" title="${t('向表格添加列（含文本列）')}">＋ ${t('添加列')}</button><button class="ex-btn" data-act="csv" title="${t('下载当前筛选与排序后的表格（有框选时只含框选结果）')}">${t('CSV 下载')}</button><label class="ex-chk" title="${t('散点按所属省份的颜色画（同地图省界色带）')}"><input type="checkbox" class="ex-byprov">${t('按省份着色')}</label></div>
     </div>
+    <div class="ex-presets"></div>
     <div class="ex-meta"></div>
-    <div class="ex-plot"><canvas></canvas><div class="ex-stat"></div><div class="ex-tip hidden"></div></div>
+    <div class="ex-plot"><canvas></canvas><div class="ex-stat"></div><div class="ex-tip hidden"></div><div class="ex-hint">${t('拖动框选 → 地图高亮')}</div></div>
+    <div class="ex-plegend hidden"></div>
     <div class="ex-filter">
       <input type="search" class="ex-q" placeholder="${t('筛选名称 / 上级…')}">
       <select class="ex-prov"><option value="">${t('全部省份')}</option></select>
@@ -107,6 +153,7 @@ function build() {
   const $ = (s) => root.querySelector(s);
   els = {
     body: $('.ex-body'), meta: $('.ex-meta'), plot: $('.ex-plot'), cv: $('.ex-plot canvas'), stat: $('.ex-stat'), tip: $('.ex-tip'),
+    presets: $('.ex-presets'), plegend: $('.ex-plegend'), byprov: $('.ex-byprov'), hint: $('.ex-hint'),
     q: $('.ex-q'), prov: $('.ex-prov'), xmin: $('.ex-xmin'), xmax: $('.ex-xmax'), both: $('.ex-both'), status: $('.ex-status'),
     table: $('.ex-table'), thead: $('.ex-thead'), tbody: $('.ex-tbody'), picker: $('.ex-picker'),
   };
@@ -136,11 +183,73 @@ function build() {
     const k = h.dataset.sort; S.sort = { key: k, dir: S.sort.key === k ? -S.sort.dir : (k === '@name' || k === '@parent' ? 1 : -1) };
     savePrefs(); recompute();
   });
-  // 散点：悬停 / 点击
-  els.cv.addEventListener('pointermove', (e) => { const u = nearestPoint(e.offsetX, e.offsetY); setHover(u, 'plot'); showTip(u, e.offsetX, e.offsetY); });
-  els.cv.addEventListener('pointerleave', () => { setHover(-1, 'plot'); showTip(-1); });
-  els.cv.addEventListener('click', (e) => { const u = nearestPoint(e.offsetX, e.offsetY); if (u >= 0) { selectUnit(u, true); scrollToUnit(u); } });
+  // 按省份着色 / 图例（点省份 = 只看该省，再点取消）
+  els.byprov.onchange = () => { S.byProv = els.byprov.checked; savePrefs(); drawScatter(); };
+  els.plegend.addEventListener('click', (e) => { const b = e.target.closest('[data-pv]'); if (!b || S.level === 'province') return; S.prov = S.prov === b.dataset.pv ? '' : b.dataset.pv; els.prov.value = S.prov; recompute(); });
+  // 预设组合
+  els.presets.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-preset]'); if (!b || b.disabled) return;
+    const p = PRESETS().find((x) => x.id === b.dataset.preset), l = S.level, cat = catalog(l);
+    const pick = (ks) => ks.find((k) => cat.byKey.get(k)?.numeric);
+    S.x[l] = pick(p.x); S.y[l] = pick(p.y); S.logX = p.logX; S.logY = p.logY; S.brush = null;
+    savePrefs(); refreshAll();
+  });
+  // 框选条（散点下方状态行里的按钮）
+  els.hint.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-brush]'); if (!b) return;
+    if (b.dataset.brush === 'clear') clearBrush();
+    else if (b.dataset.brush === 'fly') { const U = units(), hs = []; for (const k of S.brush || []) hs.push(...U[k].hexes); if (hs.length) app.map.flyToHexes(hs); }
+  });
+  // 散点：悬停提示；轻点 = 选中并飞往；拖动 = 框选（鼠标与触屏同一套指针事件；画布 touch-action:none）
+  let drag = null, dragRaf = 0;
+  // 画布坐标：用 clientX − 画布左上角（offsetX 在缩放 / 变换下不可靠）
+  const P = (e) => { const r = els.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  els.cv.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    const [x, y] = P(e); drag = { x0: x, y0: y, x1: x, y1: y, on: false };
+    try { els.cv.setPointerCapture(e.pointerId); } catch { /* 合成事件没有活动指针 */ }
+  });
+  els.cv.addEventListener('pointermove', (e) => {
+    if (drag) {
+      [drag.x1, drag.y1] = P(e);
+      if (!drag.on && Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0) > 6) { drag.on = true; showTip(-1); setHover(-1, 'plot'); }
+      if (drag.on) { S.brushRect = [drag.x0, drag.y0, drag.x1, drag.y1]; if (!dragRaf) dragRaf = requestAnimationFrame(() => { dragRaf = 0; drawScatter(); }); }
+      return;
+    }
+    if (e.pointerType === 'touch') return;
+    const [x, y] = P(e), u = nearestPoint(x, y); setHover(u, 'plot'); showTip(u, x, y);
+  });
+  const endDrag = (e, cancel) => {
+    const d = drag; drag = null; if (!d) return;
+    if (d.on) { S.brushRect = null; if (!cancel) finishBrush(d); else drawScatter(); return; }
+    if (cancel) return;
+    const u = nearestPoint(...P(e));
+    if (u >= 0) { selectUnit(u, true); scrollToUnit(u); }
+    else if (S.brush) clearBrush();
+  };
+  els.cv.addEventListener('pointerup', (e) => endDrag(e, false));
+  els.cv.addEventListener('pointercancel', (e) => endDrag(e, true));
+  els.cv.addEventListener('pointerleave', (e) => { if (!drag) { setHover(-1, 'plot'); showTip(-1); } });
 }
+
+// ---------- 框选 ----------
+function finishBrush(d) {
+  if (!plot) return;
+  const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
+  const set = new Set();
+  for (let j = 0; j < plot.px.length; j++) { const x = plot.px[j], y = plot.py[j]; if (x >= x0 && x <= x1 && y >= y0 && y <= y1) set.add(plot.ks[j]); }
+  S.brush = set.size ? set : null; S.sel = -1; S.hover = -1;
+  setMapHighlight(-1);
+  applyTableView(); renderHead(); renderRows(); drawScatter(); renderStatus();
+  if (set.size) app.announce?.(t('已框选 {n} 个单位，地图已高亮', { n: set.size }));
+}
+function clearBrush() {
+  if (!S.brush && !S.brushRect) return;
+  S.brush = null; S.brushRect = null;
+  setMapHighlight(S.sel);
+  applyTableView(); renderHead(); renderRows(); drawScatter(); renderStatus();
+}
+function applyTableView() { tview = S.brush ? view.filter((k) => S.brush.has(k)) : view; }
 
 // ---------- 数据模型 ----------
 function units(level = S.level) {
@@ -158,15 +267,33 @@ function units(level = S.level) {
     });
   } else if (level === 'city') {
     list = Object.values(g.cities).sort((a, b) => a.adcode - b.adcode).map((c) => ({ ad: String(c.adcode), num: c.adcode, name: c.name, dname: pn(c.name), parent: pn(c.provName || store.provName(c.prov)), prov: c.prov, hexes: H(store.hexesOfCity, c.adcode) }));
+  } else if (level === 'hex') {
+    // 地块：中国境内每格一行（ad = 格下标）
+    list = [];
+    for (let i = 0; i < g.count; i++) {
+      const ci = g.county[i]; if (ci < 0) continue;
+      const c = store.counties[ci], cn = store.cityName(c.city), pv = store.provName(c.prov);
+      list.push({ ad: String(i), num: i, name: c.name, dname: t('{name} · 格 {i}', { name: pn(c.name), i }), parent: cn && cn !== pv ? `${pn(pv)} · ${pn(cn)}` : pn(pv), prov: c.prov, hexes: [i], own: [i] });
+    }
   } else {
     list = Object.values(g.provinces).sort((a, b) => a.adcode - b.adcode).map((p) => ({ ad: String(p.adcode), num: p.adcode, name: p.name, dname: pn(p.name), parent: '', prov: p.adcode, hexes: H(store.hexesOfProv, p.adcode) }));
   }
   return (unitsCache[level] = list);
 }
+// 宗教相关列跟随「显示宗教 / 信仰内容」偏好（默认隐藏）
+const hiddenLayer = (id) => RELIGION_LAYERS.has(id) && !app.prefs?.religion;
 function catalog(level = S.level) {
   if (catCache[level]) return catCache[level];
   const order = new Map(store.manifest.layers.map((m, k) => [m.id, k]));
-  const cols = Object.entries(T[level] || {}).map(([key, c]) => {
+  if (level === 'hex') {
+    // 地块列：清单里各图层的数值型 hex 字段
+    const cols = store.manifest.layers.filter((m) => !hiddenLayer(m.id)).flatMap((m) => (m.fields || []).filter((f) => f.type === 'number').map((f) => ({
+      key: `${m.id}.${f.key}`, label: t(f.label || f.key), zl: f.label || f.key, unit: f.unit || '', desc: f.desc ? t(f.desc) : '', zd: f.desc || '',
+      layer: m.id, numeric: true, n: f.stats?.n ?? 0, layerTitle: t(m.title || m.id),
+    })));
+    return (catCache[level] = { cols, byKey: new Map(cols.map((c) => [c.key, c])) });
+  }
+  const cols = Object.entries(T[level] || {}).filter(([, c]) => !hiddenLayer(c.layer)).map(([key, c]) => {
     const vs = Object.values(c.values || {});
     let nNum = 0, nAny = 0; for (const v of vs) { if (v == null || v === '') continue; nAny++; if (isNum(v)) nNum++; }
     // label / desc / layerTitle：显示用译文；zl / zd：中文原文（判断「模型 / 估算」、搜索中文）
@@ -179,9 +306,22 @@ const col = (key, level = S.level) => catalog(level).byKey.get(key);
 function vals(key, level = S.level) {
   const ck = level + '|' + key;
   if (valCache.has(ck)) return valCache.get(ck);
+  if (level === 'hex') {
+    // 地块：图层 hex 数组；图层还没载入时返回全空、不缓存（hexData() 载入后再取）
+    const dot = key.indexOf('.'), arr = store.layers[key.slice(0, dot)]?.hex?.[key.slice(dot + 1)];
+    const out = units(level).map((u) => { const v = arr?.[u.num]; return isNum(v) ? v : null; });
+    if (arr) valCache.set(ck, out);
+    return out;
+  }
   const c = col(key, level), src = T[level]?.[key]?.values || {};
   const out = units(level).map((u) => { const v = src[u.ad]; return v == null || v === '' ? null : (c?.numeric ? (isNum(v) ? v : null) : v); });
   valCache.set(ck, out); return out;
+}
+// 地块层级：载入 X / Y / 额外列所在的图层
+async function hexData() {
+  const l = 'hex', keys = [S.x[l], S.y[l], ...(S.extra[l] || [])].filter(Boolean);
+  const ids = [...new Set(keys.map((k) => k.slice(0, k.indexOf('.'))))].filter((id) => store.has(id) && !store.layers[id]);
+  if (ids.length) await Promise.all(ids.map((id) => store.layer(id)));
 }
 function ensureAxes() {
   const l = S.level, cat = catalog(l);
@@ -201,7 +341,7 @@ function tableCols() {
 // ---------- 层级切换 / 刷新 ----------
 function setLevel(level, first) {
   if (!first && level === S.level) return;
-  S.level = level; S.sel = -1; S.hover = -1; setMapHighlight(null);
+  S.level = level; S.sel = -1; S.hover = -1; S.brush = null; S.brushRect = null; setMapHighlight(-1);
   ensureAxes(); savePrefs();
   root.querySelectorAll('[data-lv]').forEach((b) => { b.classList.toggle('on', b.dataset.lv === level); b.querySelector('small').textContent = units(b.dataset.lv).length.toLocaleString(LOCALE); });
   // 省份筛选
@@ -210,9 +350,19 @@ function setLevel(level, first) {
   els.prov.value = S.prov; els.prov.disabled = level === 'province';
   refreshAll();
 }
-function refreshAll() {
+async function refreshAll() {
   ensureAxes();
-  const l = S.level, cx = col(S.x[l]), cy = col(S.y[l]);
+  const l = S.level;
+  if (l === 'hex') {
+    els.status.textContent = t('正在载入图层…');
+    try { await hexData(); } catch (e) { els.status.textContent = t('图层载入失败：{msg}', { msg: e.message }); return; }
+    if (S.level !== l) return;
+  }
+  const cx = col(S.x[l]), cy = col(S.y[l]);
+  // 预设按钮：当前层级两列都在才可点
+  const cat = catalog(l), has = (ks) => ks.some((k) => cat.byKey.get(k)?.numeric);
+  els.presets.innerHTML = `<span class="ex-pl">${t('常用组合')}</span>` + PRESETS().map((p) => { const ok = has(p.x) && has(p.y); const on = ok && p.x.includes(S.x[l]) && p.y.includes(S.y[l]); return `<button class="ex-btn ex-preset${on ? ' on' : ''}" data-preset="${p.id}"${ok ? '' : ` disabled title="${esc(t('当前层级没有这两列'))}"`}>${esc(p.label)}</button>`; }).join('');
+  els.byprov.checked = S.byProv;
   root.querySelector('[data-ax="x"]').innerHTML = cx ? `${esc(cx.label)}${cx.unit ? `<small>${esc(t(cx.unit))}</small>` : ''}` : t('（无数值列）');
   root.querySelector('[data-ax="y"]').innerHTML = cy ? `${esc(cy.label)}${cy.unit ? `<small>${esc(t(cy.unit))}</small>` : ''}` : t('（无数值列）');
   root.querySelector('[data-log="x"]').checked = S.logX; root.querySelector('[data-log="y"]').checked = S.logY;
@@ -246,12 +396,18 @@ function recompute() {
     return String(va).localeCompare(String(vb), LOCALE) * dir || a - b;
   });
   view = out;
-  renderHead(); renderRows(); drawScatter();
+  applyTableView();
+  renderHead(); renderRows(); drawScatter(); renderStatus();
+  if (S.brush) setMapHighlight(-1);
+}
+function renderStatus() {
+  const l = S.level, U = units(l), X = vals(S.x[l]);
   const nx = X.filter((v) => v != null).length;
-  const sv = { shown: `<b>${out.length.toLocaleString(LOCALE)}</b>`, total: U.length.toLocaleString(LOCALE), nx: nx.toLocaleString(LOCALE) };
+  const sv = { shown: `<b>${tview.length.toLocaleString(LOCALE)}</b>`, total: U.length.toLocaleString(LOCALE), nx: nx.toLocaleString(LOCALE) };
   els.status.innerHTML = l === 'county' ? t('显示 {shown} / {total} 个县级单位 · X 列有值 {nx} 个 · 悬停高亮地图，点击飞往', sv)
     : l === 'city' ? t('显示 {shown} / {total} 个市级单位 · X 列有值 {nx} 个 · 悬停高亮地图，点击飞往', sv)
-      : t('显示 {shown} / {total} 个省级单位 · X 列有值 {nx} 个 · 悬停高亮地图，点击飞往', sv);
+      : l === 'hex' ? t('显示 {shown} / {total} 个地块 · X 列有值 {nx} 个 · 悬停高亮地图，点击飞往', sv)
+        : t('显示 {shown} / {total} 个省级单位 · X 列有值 {nx} 个 · 悬停高亮地图，点击飞往', sv);
 }
 
 // ---------- 列说明 ----------
@@ -289,23 +445,23 @@ function renderHead() {
     tc.map((tk) => { const c = col(tk.key); return `<div class="ex-th num${tk.tag ? ' ax' : ''}" data-sort="${esc(tk.id)}" title="${esc(c?.label)}${c?.unit ? '（' + esc(t(c.unit)) + '）' : ''} — ${t('点击排序')}">${tk.tag ? `<i>${tk.tag}</i>` : ''}<span>${esc(c?.label)}${arrow(tk.id)}</span><em>${esc(c?.unit ? t(c.unit) : '')}${c?.numeric ? ` <b data-mapk="${esc(tk.key)}" title="${t('在地图上显示此列')}">${t('上图')}</b>` : ''}${tk.extra ? ` <b data-rm="${esc(tk.key)}" title="${t('移除此列')}">×</b>` : ''}</em></div>`; }).join('');
   const cw = colW(), w = cw[0] + cw[1] + cw[2] + tc.length * cw[3];
   els.thead.style.width = els.tbody.style.width = w + 'px';
-  els.tbody.style.height = view.length * ROW_H + 'px';
+  els.tbody.style.height = tview.length * ROW_H + 'px';
 }
 function cell(v) { return v == null ? '<span class="na">—</span>' : typeof v === 'number' ? fmt(v) : esc(v); }
 function renderRows() {
   if (!root || S.min) return;
   const sc = els.table.scrollTop, h = els.table.clientHeight || 400;
-  const a = Math.max(0, Math.floor((sc - HEAD_H) / ROW_H) - 6), b = Math.min(view.length, a + Math.ceil(h / ROW_H) + 14);
+  const a = Math.max(0, Math.floor((sc - HEAD_H) / ROW_H) - 6), b = Math.min(tview.length, a + Math.ceil(h / ROW_H) + 14);
   const U = units(), tc = tableCols(), V = tc.map((tk) => vals(tk.key)), tpl = gridTpl();
   let html = '';
   for (let r = a; r < b; r++) {
-    const k = view[r], u = U[k];
+    const k = tview[r], u = U[k];
     html += `<div class="ex-row${k === S.sel ? ' sel' : ''}${k === S.hover ? ' hov' : ''}" data-u="${k}" style="top:${r * ROW_H}px;grid-template-columns:${tpl}"><div class="num rk">${r + 1}</div><div class="nm" title="${esc(u.dname)} · ${u.ad}">${esc(u.dname)}</div><div class="pa" title="${esc(u.parent)}">${esc(u.parent)}</div>${V.map((vs) => `<div class="num">${cell(vs[k])}</div>`).join('')}</div>`;
   }
   els.tbody.innerHTML = html || `<div class="ex-empty">${t('没有符合筛选条件的单位')}</div>`;
 }
 function scrollToUnit(k) {
-  const r = view.indexOf(k); if (r < 0) return;
+  const r = tview.indexOf(k); if (r < 0) return;
   const top = HEAD_H + r * ROW_H, h = els.table.clientHeight;
   if (top < els.table.scrollTop + HEAD_H || top + ROW_H > els.table.scrollTop + h) els.table.scrollTop = Math.max(0, top - h / 2);
   renderRows();
@@ -356,20 +512,30 @@ function drawScatter() {
   ctx.fillText(`X：${cx.label}${cx.unit ? '（' + t(cx.unit) + '）' : ''}${S.logX ? ' · ' + t('对数') : ''}`, W - R, H - 1);
   ctx.save(); ctx.translate(11, Tp); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   ctx.fillText(`Y：${cy.label}${cy.unit ? '（' + t(cy.unit) + '）' : ''}${S.logY ? ' · ' + t('对数') : ''}`, 0, 0); ctx.restore();
-  // 点 + 统计
+  // 点 + 统计：按颜色分批画（按省份着色时每省一批）；有框选时框外的点淡化、框内的点画在最上层
   const n0 = view.length, px = new Float32Array(n0), py = new Float32Array(n0), ks = new Int32Array(n0);
   let n = 0, sxv = 0, syv = 0, sxx = 0, syy = 0, sxy = 0;
-  ctx.fillStyle = 'rgba(232,182,76,0.62)';
-  const rad = n0 > 1500 ? 1.9 : n0 > 300 ? 2.6 : 3.6;
-  ctx.beginPath();
+  const rad = n0 > 8000 ? 1.4 : n0 > 1500 ? 1.9 : n0 > 300 ? 2.6 : 3.6;
+  const U = units(), BR = S.brush;
+  const GOLD = '#e8b64c', colorOf = S.byProv ? (k) => provColor(U[k].prov) : () => GOLD;
+  const batches = new Map(); // color → [[x,y], …]（框外 / 框内分开）
+  const provCount = new Map();
   for (let r = 0; r < n0; r++) {
     const a = ax.tv[r], b = ay.tv[r]; if (!isFinite(a) || !isFinite(b)) continue;
-    const x = sx(a), y = sy(b); px[n] = x; py[n] = y; ks[n] = view[r]; n++;
-    ctx.moveTo(x + rad, y); ctx.arc(x, y, rad, 0, Math.PI * 2);
+    const k = view[r], x = sx(a), y = sy(b); px[n] = x; py[n] = y; ks[n] = k; n++;
+    const c = colorOf(k), key = (BR && !BR.has(k) ? '0' : '1') + c;
+    let arr = batches.get(key); if (!arr) batches.set(key, (arr = [])); arr.push(x, y);
+    if (S.byProv) provCount.set(U[k].prov, (provCount.get(U[k].prov) || 0) + 1);
     sxv += a; syv += b; sxx += a * a; syy += b * b; sxy += a * b;
   }
-  ctx.fill();
+  for (const pass of ['0', '1']) for (const [key, arr] of batches) {
+    if (key[0] !== pass) continue;
+    ctx.fillStyle = key.slice(1); ctx.globalAlpha = pass === '0' && BR ? 0.14 : S.byProv ? 0.8 : 0.62;
+    ctx.beginPath(); for (let q = 0; q < arr.length; q += 2) { ctx.moveTo(arr[q] + rad, arr[q + 1]); ctx.arc(arr[q], arr[q + 1], rad, 0, Math.PI * 2); } ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   plot = { px: px.subarray(0, n), py: py.subarray(0, n), ks: ks.subarray(0, n), sx, sy, ax, ay };
+  renderLegend(provCount);
   let r = NaN;
   if (n >= 3) {
     const cov = sxy - sxv * syv / n, vx = sxx - sxv * sxv / n, vy = syy - syv * syv / n;
@@ -381,14 +547,40 @@ function drawScatter() {
       ctx.beginPath(); ctx.moveTo(sx(ax.lo), sy(icpt + slope * ax.lo)); ctx.lineTo(sx(ax.hi), sy(icpt + slope * ax.hi)); ctx.stroke(); ctx.restore();
     }
   }
-  // 高亮点
-  for (const [k, color, rr] of [[S.sel, '#ffffff', 6], [S.hover, '#f5d27a', 7]]) {
+  // 拖动中的框选矩形
+  if (S.brushRect) {
+    const [a0, b0, a1, b1] = S.brushRect;
+    ctx.fillStyle = 'rgba(245,210,122,0.12)'; ctx.strokeStyle = '#f5d27a'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+    ctx.fillRect(Math.min(a0, a1), Math.min(b0, b1), Math.abs(a1 - a0), Math.abs(b1 - b0));
+    ctx.strokeRect(Math.min(a0, a1) + 0.5, Math.min(b0, b1) + 0.5, Math.abs(a1 - a0), Math.abs(b1 - b0)); ctx.setLineDash([]);
+  }
+  // 高亮点（选中的点加名字：地图上点格子时在这里找得到）
+  for (const [k, color, rr, label] of [[S.sel, '#ffffff', 6, true], [S.hover, '#f5d27a', 7, false]]) {
     if (k < 0) continue; const j = plot.ks.indexOf(k); if (j < 0) continue;
-    ctx.beginPath(); ctx.arc(plot.px[j], plot.py[j], rr, 0, Math.PI * 2); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+    const x = plot.px[j], y = plot.py[j];
+    ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.strokeStyle = '#000a'; ctx.lineWidth = 4; ctx.stroke(); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+    if (label) {
+      const s = U[k].dname; ctx.font = '600 12px ' + getComputedStyle(document.body).fontFamily;
+      const tw = ctx.measureText(s).width, lx = Math.min(Math.max(L + 2, x + 9), W - R - tw - 2), ly = Math.max(Tp + 12, y - 9);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = '#0a1420'; ctx.strokeText(s, lx, ly); ctx.fillStyle = '#fff'; ctx.fillText(s, lx, ly);
+    }
   }
   const sp = (S.logX || S.logY) ? t('（{axes} 空间）', { axes: [S.logX && 'log X', S.logY && 'log Y'].filter(Boolean).join('、') }) : '';
   const dropped = view.filter((k) => X[k] != null && Y[k] != null).length - n;
+  const brushHtml = BR ? ` · <span class="ex-bsel">${t('已框选 <b>{n}</b>', { n: BR.size.toLocaleString(LOCALE) })}</span> <button type="button" data-brush="fly">${t('地图定位')}</button><button type="button" data-brush="clear">${t('清除框选')}</button>` : '';
   els.stat.innerHTML = `Pearson <b>r = ${isFinite(r) ? r.toFixed(3) : '—'}</b>${sp} · <b>n = ${n.toLocaleString(LOCALE)}</b>${dropped > 0 ? ` <small>${t('（{n} 个 ≤0 值不能取对数，已略去）', { n: dropped })}</small>` : ''}`;
+  els.hint.innerHTML = BR ? brushHtml.replace(/^ · /, '') : esc(t('拖动框选 → 地图高亮'));
+  els.plot.classList.toggle('brushed', !!BR);
+}
+// 省份颜色：地图省界色带的「玩家色」（tiles 模块）；没有时按 adcode 取固定色
+const FALLBACK = ['#d8483f', '#3b7dd8', '#e2b23a', '#3aa865', '#9a58d0', '#e57c32', '#2fb3b0', '#d9549b', '#8cb83a', '#5b6fd8', '#b8653a', '#56c1e6'];
+const provColor = (ad) => app.tiles?.provColor?.(ad) || FALLBACK[Math.floor(ad / 10000) % FALLBACK.length];
+function renderLegend(cnt) {
+  const el = els.plegend; if (!el) return;
+  el.classList.toggle('hidden', !S.byProv || !cnt.size);
+  if (!S.byProv || !cnt.size) return;
+  const provs = [...cnt.entries()].sort((a, b) => b[1] - a[1]);
+  el.innerHTML = provs.map(([ad, c]) => `<button type="button" data-pv="${ad}" class="${String(ad) === S.prov ? 'on' : ''}" title="${esc(t('只看{name}（再点取消）', { name: pn(store.provName(ad)) }))}"><i style="background:${provColor(ad)}"></i>${esc(pn(store.provName(ad)).replace(/(省|市|自治区|壮族|回族|维吾尔|特别行政区)+$/u, ''))}<small>${c}</small></button>`).join('');
 }
 function nearestPoint(x, y) {
   if (!plot) return -1;
@@ -407,10 +599,14 @@ function showTip(k, x, y) {
 }
 
 // ---------- 地图联动 ----------
+// 地图高亮 = 框选结果（若有）∪ 单位 k（悬停 / 选中）；其余格由地图压暗
 function setMapHighlight(k) {
   const m = app.map; if (!m) return;
-  const u = k >= 0 ? units()[k] : null;
-  m.highlight = u && u.hexes.length ? new Set(u.hexes) : null;
+  const U = units(); let hs = null;
+  if (S.brush) { hs = new Set(); for (const j of S.brush) for (const h of U[j].hexes) hs.add(h); }
+  const u = k >= 0 ? U[k] : null;
+  if (u && u.hexes.length) { hs = hs || new Set(); for (const h of u.hexes) hs.add(h); }
+  m.highlight = hs && hs.size ? hs : null;
   m.redraw();
 }
 let hlTimer = 0;
@@ -446,11 +642,15 @@ function flyTo(u) {
   setMapHighlight(S.sel);
   m.redraw();
 }
+// 地图 → 散点：点格子后，当前层级里对应的单位在散点图上画圈标名，表格滚到该行
 function selectFromHex(i) {
   const c = store.countyOfHex(i); if (!c) return;
-  const ad = String(S.level === 'county' ? c.adcode : S.level === 'city' ? c.city : c.prov);
+  const ad = String(S.level === 'hex' ? i : S.level === 'county' ? c.adcode : S.level === 'city' ? c.city : c.prov);
   const k = units().findIndex((u) => u.ad === ad); if (k < 0) return;
   S.sel = k; setMapHighlight(k); scrollToUnit(k); drawScatter();
+  const inPlot = plot && plot.ks.indexOf(k) >= 0;
+  app.announce?.(inPlot ? t('散点图已标出：{name}', { name: units()[k].dname }) : t('{name} 在当前 X / Y 列没有数值，散点图里没有这个点', { name: units()[k].dname }));
+  if (!inPlot) { els.tip.innerHTML = `<b>${esc(units()[k].dname)}</b><div>${t('X 或 Y 列没有数值，散点图里没有这个点')}</div>`; els.tip.classList.remove('hidden'); els.tip.style.left = '60px'; els.tip.style.top = '8px'; }
 }
 async function showOnMap(key, log) {
   const l = S.level, c = col(key); if (!c || !c.numeric) return;
@@ -519,12 +719,12 @@ function openPicker({ title, numericOnly, current, onPick }) {
 function downloadCSV() {
   const l = S.level, U = units(), tc = tableCols();
   const q = (s) => { s = s == null ? '' : String(s); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ['adcode', t('名称'), t('上级'), ...tc.map((tk) => { const c = col(tk.key); return `${c.label}${c.unit ? '（' + t(c.unit) + '）' : ''} [${c.key}]`; })];
+  const head = [l === 'hex' ? 'hex' : 'adcode', t('名称'), t('上级'), ...tc.map((tk) => { const c = col(tk.key); return `${c.label}${c.unit ? '（' + t(c.unit) + '）' : ''} [${c.key}]`; })];
   const V = tc.map((tk) => vals(tk.key));
   const lines = [head.map(q).join(',')];
-  for (const k of view) lines.push([U[k].ad, U[k].dname, U[k].parent, ...V.map((vs) => vs[k])].map(q).join(','));
+  for (const k of tview) lines.push([U[k].ad, U[k].dname, U[k].parent, ...V.map((vs) => vs[k])].map(q).join(','));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-  a.download = `chinaciv-${l}-${tc.map((tk) => tk.key.split('.').pop()).slice(0, 3).join('-')}.csv`;
+  a.download = `chinaciv-${l}-${tc.map((tk) => tk.key.split('.').pop()).slice(0, 3).join('-')}${S.brush ? '-selection' : ''}.csv`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
