@@ -345,6 +345,7 @@ export async function install(a) {
   });
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', () => { if (cur) { layoutDock(); fitTabs(); } });
+  document.fonts?.addEventListener?.('loadingdone', () => { if (cur) fitTabs(); });
   // 后退到不含城市视图的地址：关闭（urlstate 只关模态框里的旧城市视图）
   const onNav = () => { if (cur && !/(^|[#&])view=city(&|$)/.test(location.hash)) closeCity({ restore: false }); };
   window.addEventListener('popstate', onNav); window.addEventListener('hashchange', onNav);
@@ -812,6 +813,8 @@ function renderDock(c) {
   dock.classList.remove('hidden'); document.body.classList.add('cv-open');
   dock.querySelectorAll('.cv-pict').forEach((row) => { const f = row.querySelector('.cv-fig'); if (f) readout(f); });
   spy(); fitTabs();
+  // 网页字体可能晚于首次渲染到达（字形变宽）：字体就绪后再量一次
+  document.fonts?.ready?.then(() => { if (cur) fitTabs(); });
   dock.querySelector('.cv-tabs')?.addEventListener('scroll', fadeTabs, { passive: true });
 }
 
