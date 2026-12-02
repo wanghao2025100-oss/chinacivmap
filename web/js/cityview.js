@@ -601,11 +601,15 @@ function drawCity(ctx, map) {
     }
   }
   // 资源行悬停 / 点击时的光圈
-  if (cur.ring && now - cur.ring.t0 < 4000) {
-    const a = 0.5 + 0.5 * Math.sin((now - cur.ring.t0) / 160);
-    ctx.strokeStyle = `rgba(255,233,168,${0.5 + 0.5 * a})`; ctx.lineWidth = 2.5;
-    for (const i of cur.ring.hexes) { const [x, y] = map.w2s(map.cx[i], map.cy[i]); ctx.beginPath(); ctx.arc(x, y, R * (0.75 + 0.15 * a), 0, Math.PI * 2); ctx.stroke(); }
-    map.requestFrame();
+  if (cur.ring && (cur.ring.hold || now - cur.ring.t0 < 4000)) {
+    const live = now - cur.ring.t0 < 4000, a = live ? 0.5 + 0.5 * Math.sin((now - cur.ring.t0) / 160) : 1;
+    for (const i of cur.ring.hexes) {
+      const [x, y] = map.w2s(map.cx[i], map.cy[i]);
+      if (cur.ring.hold) { ctx.fillStyle = 'rgba(255,233,168,0.16)'; ctx.beginPath(); ctx.arc(x, y, R * 0.9, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(10,14,20,0.85)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, R * (0.75 + 0.15 * a), 0, Math.PI * 2); ctx.stroke(); }
+      ctx.strokeStyle = `rgba(255,233,168,${0.5 + 0.5 * a})`; ctx.lineWidth = cur.ring.hold ? 3 : 2.5;
+      ctx.beginPath(); ctx.arc(x, y, R * (0.75 + 0.15 * a), 0, Math.PI * 2); ctx.stroke();
+    }
+    if (live) map.requestFrame();
   }
   if (cxy && cur.banner) { const b = cur.banner; ctx.drawImage(b.cv, Math.round(bannerRect.x0 + 4), Math.round(bannerRect.y0 + 4), b.w * bannerRect.sc, b.h * bannerRect.sc); }
   cur.hits = hits;
@@ -751,7 +755,7 @@ function buildDock() {
   dock.addEventListener('click', onDockClick);
   dock.addEventListener('mouseover', onDockHover);
   dock.addEventListener('focusin', onDockHover);
-  dock.addEventListener('mouseout', (e) => { const r = e.target.closest('[data-cv-ring]'); if (r && cur) { cur.ring = null; app.map.requestFrame(); } });
+  dock.addEventListener('mouseout', (e) => { const r = e.target.closest('[data-cv-ring]'); if (r && cur && !cur.ring?.hold) { cur.ring = null; app.map.requestFrame(); } });
   // 手机：拖动把手调整抽屉高度，向下拖到底关闭
   const grip = dock.querySelector('.cv-grip'); let drag = null;
   grip.addEventListener('pointerdown', (e) => { if (!isPhone()) return; drag = { y: e.clientY, h: dock.offsetHeight }; grip.setPointerCapture(e.pointerId); });
@@ -770,7 +774,20 @@ function onDockClick(e) {
   const pr = e.target.closest('[data-cv-prov]');
   if (pr) { e.preventDefault(); const ad = +pr.dataset.cvProv; closeCity({ restore: false }); if (app.openProvince) app.openProvince(ad); else app.focusPlace({ kind: 'province', ad }); return; }
   const ring = e.target.closest('[data-cv-ring]');
-  if (ring && cur) { const hs = ring.dataset.cvRing.split(',').map(Number).filter((i) => i >= 0); if (hs.length) { const map = app.map; const [cx, cy] = [map.cx[hs[0]], map.cy[hs[0]]]; const r = viewRect(map); animateCam(cx - (r.x0 + r.x1) / 2 / map.k, cy - (r.y0 + r.y1) / 2 / map.k, map.k, 700); cur.ring = { hexes: hs, t0: performance.now() }; map.requestFrame(); } return; }
+  if (ring && cur) {
+    const hs = ring.dataset.cvRing.split(',').map(Number).filter((i) => i >= 0);
+    if (hs.length) {
+      const map = app.map; const [cx, cy] = [map.cx[hs[0]], map.cy[hs[0]]]; const r = viewRect(map);
+      // 站点行（单格）：必要时放大到格半径约 34 px，光圈常亮（直到点别的行或关闭城市视图）
+      const site = ring.hasAttribute('data-cv-site');
+      const k = site ? Math.max(map.k, Math.min(80, 34) / map.s) : map.k;
+      animateCam(cx - (r.x0 + r.x1) / 2 / k, cy - (r.y0 + r.y1) / 2 / k, k, 700);
+      cur.ring = { hexes: hs, t0: performance.now(), hold: site };
+      dock.querySelectorAll('[data-cv-site].on').forEach((x) => x.classList.remove('on')); if (site) ring.classList.add('on');
+      map.requestFrame();
+    }
+    return;
+  }
   const doc = e.target.closest('[data-cv-doc]');
   if (doc) { e.preventDefault(); app.openHelp?.('methods'); return; }
   const fig = e.target.closest('.cv-fig');
@@ -779,7 +796,7 @@ function onDockClick(e) {
 function onDockHover(e) {
   const fig = e.target.closest('.cv-fig'); if (fig) { readout(fig); return; }
   const ring = e.target.closest('[data-cv-ring]');
-  if (ring && cur) { const hs = ring.dataset.cvRing.split(',').map(Number).filter((i) => i >= 0); cur.ring = { hexes: hs, t0: performance.now() }; app.map.requestFrame(); }
+  if (ring && cur && !cur.ring?.hold) { const hs = ring.dataset.cvRing.split(',').map(Number).filter((i) => i >= 0); cur.ring = { hexes: hs, t0: performance.now() }; app.map.requestFrame(); }
 }
 function readout(fig) {
   const row = fig.closest('.cv-pict'); if (!row) return;

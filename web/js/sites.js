@@ -43,17 +43,22 @@ const SRC = {
   curatedStone: [t('中文维基百科名石条目'), 'CC BY-SA 4.0', t('2026-11 检索')],
 };
 const srcOf = (code) => SRC[code] || (/^usgs_/.test(code) ? [t('USGS 全球矿床类型数据库'), t('公有领域'), ''] : [code, '', '']);
-const NOT_SITE = /生活区|小区|游泳|宿舍|学校|医院|宾馆|酒店|公园|社区|家属|办公|招待所|俱乐部|广场|中学|小学|幼儿园|食堂|大厦/;
+// 名称是机构或配套设施（不是生产点）的 OSM / Wikidata 点：生活区、学校、监察局、博物馆、工会委员会等
+const NOT_SITE = /生活区|小区|游泳|宿舍|学校|医院|宾馆|酒店|公园|社区|家属|办公|招待所|俱乐部|广场|中学|小学|幼儿园|食堂|大厦|监察局|监察分局|博物馆|展览馆|工会|委员会/;
+// 含铀：铀矿点，或名称 / 英文名 / 别名 / 矿种字段提到铀（如金铀矿、多金属矿含铀）；核电站是民用电厂，保留
+const URANIUM = /uranium|铀/i;
+const hasUranium = (p) => p.kind === 'uranium' || URANIUM.test([p.name, p.props?.nameEn, p.props?.commodity, p.props?.commodityZh, ...(p.props?.alt || []), ...(p.props?.groups || [])].filter(Boolean).join(' '));
 
 // ---------- 数据 ----------
 function build() {
   const E = STORE.layers.energy?.points || [], M = STORE.layers.mining?.points || [];
-  const out = []; let dropped = 0;
+  const out = []; let dropped = 0, droppedU = 0;
   const place = (hex, county) => {
     const c = (county && STORE.countyByAd.get(+county)) || STORE.countyOfHex(hex);
     return c ? { county: c.adcode, city: c.city, prov: c.prov } : { county: 0, city: 0, prov: 0 };
   };
   const push = (p, cat, extra) => {
+    if (hasUranium(p)) { droppedU++; return; }
     if (NOT_SITE.test(p.name || '')) { dropped++; return; }
     const pr = p.props || {};
     const src = String(pr.src || '').split('+').filter(Boolean).concat(pr.sources || []);
@@ -64,7 +69,7 @@ function build() {
     if (p.kind === 'power_plant') push(p, POWER.has(p.props.fuel) ? p.props.fuel : 'other', { mw: p.props.capacityMW ?? null, gwh: p.props.genEstGWh ?? null });
     else if (p.kind === 'coal_mine') push(p, 'coal_mine', {});
     else if (p.kind === 'oil_field' || p.kind === 'gas_field') push(p, 'oilgas', {});
-    // uranium：不收录
+    else if (p.kind === 'uranium') push(p, 'uranium', {}); // push 内按 hasUranium 排除，只计数
   }
   for (const p of M) {
     if (p.kind === 'mine' || p.kind === 'mineral_plant' || p.kind === 'saltworks') push(p, p.kind, { score: p.props.score ?? 0 });
@@ -72,7 +77,7 @@ function build() {
   }
   // 电厂按装机，其他按得分，再按名称
   out.sort((a, b) => (POWER.has(b.cat) - POWER.has(a.cat)) || ((b.mw ?? -1) - (a.mw ?? -1)) || ((b.score ?? 0) - (a.score ?? 0)) || a.name.localeCompare(b.name, 'zh'));
-  ALL = out; ALL.dropped = dropped;
+  ALL = out; ALL.dropped = dropped; ALL.droppedU = droppedU;
   BYID = new Map(out.map((e) => [e.id, e]));
   return out;
 }
@@ -83,7 +88,7 @@ function ensure() {
 }
 
 // 没有名称标签的 Wikidata 条目（名称就是 Q 号）：写「未命名（Q…）」
-const nameOf = (e) => (/^Qd+$/.test(e.name) && !e.nameEn ? t('未命名（{id}）', { id: e.name }) : isZh ? e.name : e.nameEn || dn(e.name));
+const nameOf = (e) => (/^Q\d+$/.test(e.name) && !e.nameEn ? t('未命名（{id}）', { id: e.name }) : isZh ? e.name : e.nameEn || dn(e.name));
 // 电厂装机的口径年份：GPPD 为底的约 2019–2021；只来自 Wikidata / OSM 的是 2026-11 快照
 const capVintage = (e) => (e.src.includes('GPPD') ? t('装机约 2019–2021 年口径') : t('2026-11 快照'));
 const placeOf = (e) => [e.city && e.city !== e.prov ? pn(STORE.cityName(e.city)) : '', e.prov ? pn(STORE.provName(e.prov)) : ''].filter(Boolean).join(t('，'));
@@ -188,7 +193,7 @@ function render() {
   const m = (id) => STORE.meta(id);
   const srcs = ['energy', 'mining'].map(m).filter(Boolean).flatMap((x) => x.sources).filter((s) => /Global Power Plant|OpenStreetMap|Wikidata|OFR|MRDS|deposit|00-047/.test(s.name));
   $('.st-foot', root).innerHTML = `<details><summary>${t('数据来源、年份与许可（{n} 条）', { n: srcs.length })}</summary><ul>${srcs.map((s) => `<li>${/^https?:/.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(t(s.name))}</a>` : esc(t(s.name))} · ${esc(t(s.publisher || ''))} · ${t('许可：{v}', { v: esc(t(s.license || '')) })} · ${t('检索日期 {d}', { d: esc(s.retrieved || '') })}</li>`).join('')}</ul></details>
-    <p>${t('电厂装机以 WRI GPPD（约 2019–2021 年口径）为底，风电、光伏明显少收；煤矿、油气田多数只有位置。已排除铀矿点、{n} 个名称明显不是生产设施的 OSM 点和未标矿种的采石场；不收录军事或两用设施。', { n: ALL.dropped })} <span class="link" data-st-help="gaps" role="button" tabindex="0">${t('已知缺口 ›')}</span></p>`;
+    <p>${t('电厂装机以 WRI GPPD（约 2019–2021 年口径）为底，风电、光伏明显少收；煤矿、油气田多数只有位置。已排除 {u} 个含铀矿点（核电站作为民用电厂保留）、{n} 个名称是机构或配套设施（生活区、监察局、博物馆、工会委员会等）的点，以及未标矿种的采石场；不收录军事或两用设施。', { u: ALL.droppedU, n: ALL.dropped })} <span class="link" data-st-help="gaps" role="button" tabindex="0">${t('已知缺口 ›')}</span></p>`;
   $('.st-foot .link', root).onclick = () => APP.openHelp?.('gaps');
 }
 function setHL(hex) {
@@ -253,7 +258,7 @@ export async function fillCity(el, adcode) {
     <div class="cv-rlist">${list.slice(0, N).map((e) => {
       const ty = TY[e.cat], cap = capTxt(e), yr = POWER.has(e.cat) ? (e.pr.year ? t('投运 {y}', { y: e.pr.year }) + ' · ' + capVintage(e) : capVintage(e)) : e.pr.year ? t('{y} 年资料', { y: e.pr.year }) : '';
       const src = e.src.map((c) => srcOf(c)[0]).join(' / ');
-      return `<button class="cv-rrow" data-cv-ring="${e.hex}" title="${esc(t('来源：{src}', { src }))}"><span class="cv-rmed" style="background:${ty.c}">${ty.ic}</span><span class="cv-rn"><b>${esc(nameOf(e))}</b><small>${esc(ty.l)}${commodity(e) && !POWER.has(e.cat) ? ' · ' + esc(commodity(e)) : ''}${yr ? ' · ' + esc(yr) : ''} · ${esc(src)}</small></span><span class="cv-rv">${esc(cap || '—')}</span></button>`;
+      return `<button class="cv-rrow" data-cv-ring="${e.hex}" data-cv-site title="${esc(t('来源：{src}', { src }))}"><span class="cv-rmed" style="background:${ty.c}">${ty.ic}</span><span class="cv-rn"><b>${esc(nameOf(e))}</b><small>${esc(ty.l)}${commodity(e) && !POWER.has(e.cat) ? ' · ' + esc(commodity(e)) : ''}${yr ? ' · ' + esc(yr) : ''} · ${esc(src)}</small></span><span class="cv-rv">${esc(cap || '—')}</span></button>`;
     }).join('')}</div>
     <div class="cv-small">${list.length > N ? t('只列前 {n} 处（电厂按装机）。', { n: N }) : ''}${t('点一行飞到所在格。电厂装机为 GPPD 等名录登记值（约 2019–2021 年口径），不是 2025 年实况。')} <a href="#" data-cv-sites-all="${adcode}">${t('在站点目录中查看全部 ›')}</a></div></div>`;
   el.querySelector('[data-cv-sites-all]')?.addEventListener('click', (ev) => { ev.preventDefault(); open({ city: adcode, type: 'all', min: 0, q: '', sel: '' }); });
