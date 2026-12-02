@@ -260,3 +260,7 @@ body:has(.tb-report) #minimap, body:has(.tb-report) #minimap-toggle { display: n
   #legend .lg-h::before { left: 11px; } #legend .lg-h::after { left: 7px; }
   #legend .lg-qb button { padding: 4px 9px; font-size: 12px; }
 }
+/* 图层面板：站点目录入口按钮 */
+button.ly-row.ly-sites { width: 100%; background: none; border: 0; border-bottom: 1px solid rgba(201, 164, 92, 0.1); color: inherit; text-align: left; font: inherit; }
+button.ly-row.ly-sites:hover .ly-l { color: var(--gold-bright); }
+.ly-go { color: var(--muted); font-size: 16px; margin-left: auto; }

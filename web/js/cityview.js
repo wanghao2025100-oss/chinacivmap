@@ -815,6 +815,7 @@ function renderDock(c) {
   dock.classList.remove('hidden'); document.body.classList.add('cv-open');
   dock.querySelectorAll('.cv-pict').forEach((row) => { const f = row.querySelector('.cv-fig'); if (f) readout(f); });
   spy(); fitTabs();
+  app.sites?.fillCity(sc.querySelector('[data-cv-sites]'), c.adcode);
   // 网页字体可能晚于首次渲染到达（字形变宽）：字体就绪后再量一次
   document.fonts?.ready?.then(() => { if (cur) fitTabs(); });
   dock.querySelector('.cv-tabs')?.addEventListener('scroll', fadeTabs, { passive: true });
@@ -1110,6 +1111,8 @@ function resourcesHtml(c) {
   else out += `<div class="cv-lead small">${t('领土 {n} 格中有 {m} 格标注了资源（每格只标 1 种：战略 &gt; 奢侈 &gt; 加成）。悬停一行点亮地图上的格，点击飞过去。', { n: list.length, m: items.reduce((s, x) => s + x.hs.length, 0) })}</div>
     <div class="cv-rlist">${items.map((x) => { const [cl, col] = RES_CLASS[x.meta.class] || ['', '#888']; const cn = [...new Set(x.hs.map((i) => store.countyOfHex(i)?.name).filter(Boolean))].slice(0, 3).map(pn).join(t('、')); return `<button class="cv-rrow" data-cv-ring="${x.hs.join(',')}" title="${esc(ruleText(x.meta.rule || ''))}"><span class="cv-rmed" style="background:${col}">${cl}</span><span class="cv-rn"><b>${esc(t(x.meta.label))}</b><small>${esc(cn)}</small></span><span class="cv-rv">${t('{n} 格', { n: x.hs.length })}${x.nat ? `<small>${t('全国 {n} 格的 {p}%', { n: x.nat, p: (x.hs.length / x.nat * 100).toFixed(x.hs.length / x.nat >= 0.1 ? 0 : 1) })}</small>` : ''}</span><span class="cv-rgo">›</span></button>`; }).join('')}</div>
     <div class="cv-small">${t('资源反映地理格局（按各领域门槛标注到格），不代表产量；门槛见每行的提示与「说明 → 资源」。')}</div>`;
+  // 本市能源与矿产站点（sites.js 异步填入：需要载入能源 / 矿产图层）
+  if (app.sites) out += `<div class="cv-sites" data-cv-sites="${c.adcode}"></div>`;
   const ws = (c.wonders || []).map((id) => wonderById.get(id)).filter(Boolean);
   if (ws.length) out += `<div class="cv-card2"><div class="cv-pt">${t('奇观')} <small>${t('全国按公开规则选出 {n} 座', { n: civ.wonders?.length || 0 })}</small></div>${ws.map((w) => `<button class="cv-rrow" data-cv-ring="${w.hex ?? -1}"><span class="cv-rmed" style="background:#6a4a1c">🏆</span><span class="cv-rn"><b>${esc(dn(w.name))}</b><small>${esc(WONDER_KIND[w.kind] || w.kind)} · ${esc(wonderRule(w.rule))}</small></span><span class="cv-rv">${w.rank ? t('第 {n} 名', { n: w.rank }) : ''}<small>${w.metric ? `${esc(METRIC_ZH[w.metric] || metricText(w.metric))} ${typeof w.value === 'number' ? num(w.value, 2) : esc(KIND_ZH[w.value] || dn(w.value || ''))}` : ''}</small></span><span class="cv-rgo">›</span></button>`).join('')}</div>`;
   else out += `<div class="cv-small">${t('本市没有入选的奇观。')}</div>`;

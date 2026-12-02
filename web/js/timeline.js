@@ -27,13 +27,13 @@ const sign = (v, f) => (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v));
 
 export const INDICATORS = [
   {
-    key: 'pop', id: 'time:pop', name: t('人口变化'), short: t('人口变化'), col: 'population.pop', years: [2020, 2025], defaultYears: [2020, 2025],
+    key: 'pop', id: 'time:pop', name: t('人口变化'), valName: t('人口密度'), listName: t('人口 · 时间对比'), short: t('人口历年'), col: 'population.pop', years: [2020, 2025], defaultYears: [2020, 2025],
     yearName: { 2020: t('七普'), 2025: t('2025 年末') },
     perArea: 1, dUnit: '人/km²', total: (v) => (isZh ? wan(v) + '人' : fmt(v, '人')), palette: 'magma',
     desc: t('常住人口密度：2020 七普与 2025 年末，可切换 / 播放，看变化量与变化率'),
   },
   {
-    key: 'gdp', id: 'time:gdp', name: t('GDP 变化'), short: t('GDP 变化'), col: 'economy.gdp', years: [2023, 2024, 2025], defaultYears: [2024, 2025],
+    key: 'gdp', id: 'time:gdp', name: t('GDP 变化'), valName: t('GDP 密度（名义）'), listName: t('GDP · 时间对比'), short: t('GDP 历年'), col: 'economy.gdp', years: [2023, 2024, 2025], defaultYears: [2024, 2025],
     yearName: {}, perArea: 1e4, dUnit: '万元/km²', total: (v) => (isZh ? yi(v) + '元' : fmt(v * 1e8, '元')), palette: 'gold',
     desc: t('地区生产总值（名义）按面积的密度：区县 / 地级市 2024–2025，省 2023–2025；可切换 / 播放，看变化量与变化率'),
   },
@@ -109,7 +109,7 @@ function compute(ind) {
       if (g.county[i] < 0) return STORE.layers.terrain?.hex?.outside?.[i] === 'foreign' ? FOREIGN : SEA;
       const v = vals[i]; return v == null ? NA : sc.color(v) || NA;
     },
-    legend: { type: 'scale', scale: sc, unit },
+    legend: { type: 'scale', scale: sc, unit, year: S.mode === 'value' ? String(S.b) : `${S.a}→${S.b}` },
     legendExtra: `<div class="lx-meta"><div><b>${t('当前')}</b>${esc(S.mode === 'value' ? yn(S.b) : yn(S.a) + ' → ' + yn(S.b))} · ${esc(t('按{lv}', { lv: lvName }))}</div><div><b>${t('口径')}</b>${esc(modeNote)}</div>${srcRows}<div><b>${t('说明')}</b>${esc(t('格子取所在{lv}的值；暂无数据的为深灰。分县 2025 人口、分县 GDP 多为按上级比例推算的估算值，不是官方分县数', { lv: lvName }))}</div></div>`,
     tooltip: (i) => {
       const u = unitOfHex(level, i); if (u == null) return '';
@@ -128,7 +128,12 @@ function makeLens(ind) {
   return {
     id: ind.id, group: t('时间对比'), desc: ind.desc,
     // 标题年份 = 当前层级滑块上的年份范围（统计表未载入前用默认层级「区县」的年份）
-    get label() { const ys = T ? yearsOf(ind, S.level) : ind.defaultYears; return t('{name}（{years}）', { name: ind.name, years: ys.length ? ys[0] + '–' + ys[ys.length - 1] : t('暂无') }); }, layers: [], curated: true, timeline: true,
+    // 当前视角：数值模式写「GDP 密度（名义） 2025」，变化 / 变化率模式才写「GDP 变化 2024→2025」；年份已在图例标签里，这里只写名称
+    // 未选中时（视角列表）：「GDP · 时间对比（2024–2025）」，年份 = 当前层级滑块上的范围
+    get label() {
+      if (APP?.state?.lens?.id === ind.id && T && S.b != null) return S.mode === 'value' ? ind.valName : ind.name;
+      const ys = T ? yearsOf(ind, S.level) : ind.defaultYears; return t('{name}（{years}）', { name: ind.listName, years: ys.length ? ys[0] + '–' + ys[ys.length - 1] : t('暂无') });
+    }, layers: [], curated: true, timeline: true,
     available: () => !!STORE?.has('population'),
     prepare: async () => { if (!T) T = await STORE.loadTable(); },
     compute: () => { S.ind = ind; return compute(ind); },
@@ -194,10 +199,12 @@ export async function install(app) {
   buildBar();
   app.onLensChange.push(() => syncBar());
   app.urlExtras.push({
-    serialize: () => (curInd() ? `tl=${S.level}.${S.mode}.${S.a ?? ''}.${S.b ?? ''}` : null),
+    // 数值模式只记当前年份（tl=province.value.2025），变化模式记基期与年份（tl=county.rate.2024.2025），与标题 / 滑块一致
+    serialize: () => (curInd() ? (S.mode === 'value' ? `tl=${S.level}.value.${S.b ?? ''}` : `tl=${S.level}.${S.mode}.${S.a ?? ''}.${S.b ?? ''}`) : null),
     apply: async (s) => {
       if (!s.tl) return;
-      const [lv, md, a, b] = String(s.tl).split('.');
+      const parts = String(s.tl).split('.'); const [lv, md] = parts;
+      const [a, b] = md === 'value' && parts.length === 3 ? ['', parts[2]] : [parts[2], parts[3]];
       if (LEVELS.some((l) => l[0] === lv)) S.level = lv;
       if (MODES.some((m) => m[0] === md)) S.mode = md;
       if (a) S.a = +a; if (b) S.b = +b;

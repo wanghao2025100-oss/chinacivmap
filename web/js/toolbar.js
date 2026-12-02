@@ -15,6 +15,7 @@
 import { fmt, pct, PALETTES } from './scales.js';
 import { isReligionLens } from './prefs.js';
 import { t, pn, dn, bigNum, isZh, CJK, LOCALE } from './i18n.js';
+import { shortYear } from './years.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,7 +42,7 @@ const GROUPS = [
 ];
 // 每个视角的图标、色带（选择卡底部色条用，计算过的视角改用真实色带）、短名、高低含义
 const META = {
-  'time:pop': { icon: '⏳', short: t('人口变化'), pal: 'magma' }, 'time:gdp': { icon: '📈', short: t('GDP 变化'), pal: 'gold', better: 1 },
+  'time:pop': { icon: '⏳', short: t('人口历年'), pal: 'magma' }, 'time:gdp': { icon: '📈', short: t('GDP 历年'), pal: 'gold', better: 1 },
   'civ:terrain': { icon: '⛰️', short: t('地形'), strip: ['#2d6d97', '#5f8f3a', '#a39a4c', '#d6c286', '#8a7a64', '#e4eaee'] },
   'civ:resource': { icon: '⛏️', strip: ['#e0604c', '#b07cd8', '#7ec46a'] },
   admin: { icon: '🏳️', strip: ['#e8b64c', '#5fb3d9', '#e0604c', '#7ec46a', '#b07cd8'] },
@@ -101,14 +102,14 @@ function closeAll() { for (const k of Object.keys(pops)) closePop(k); }
 // 顶栏：全国产出芯片 + 产出报告
 // ======================================================================
 const YIELDS = [
-  { k: 'pop', name: t('人口'), ic: '👥', col: '#e8dcc0', lens: 'soc:density', adv: 'population' },
-  { k: 'food', name: t('食物'), ic: '🌾', col: '#7fbf3f', lens: 'civ:food', adv: 'agriculture' },
-  { k: 'production', name: t('生产力'), ic: '⚙️', col: '#d9823b', lens: 'civ:production', adv: 'industry' },
-  { k: 'gold', name: t('金币'), ic: '💰', col: '#f2c94c', lens: 'civ:gold', adv: 'economy' },
-  { k: 'science', name: t('科技'), ic: '🔬', col: '#4fa3e0', lens: 'civ:science', adv: 'science' },
-  { k: 'culture', name: t('文化'), ic: '🎭', col: '#b07ce0', lens: 'civ:culture', adv: 'culture' },
-  { k: 'faith', name: t('信仰'), ic: '🛐', col: '#e8d9a8', lens: 'civ:faith', adv: 'religion' },
-  { k: 'unemployment', name: t('失业率'), ic: '📉', col: '#c9d3df', info: true },
+  { k: 'pop', name: t('人口'), ic: '👥', col: '#e8dcc0', lens: 'soc:density', adv: 'population', yr: '2025' },
+  { k: 'food', name: t('食物'), ic: '🌾', col: '#7fbf3f', lens: 'civ:food', adv: 'agriculture', yr: '2025' },
+  { k: 'production', name: t('生产力'), ic: '⚙️', col: '#d9823b', lens: 'civ:production', adv: 'industry', yr: '2025' },
+  { k: 'gold', name: t('金币'), ic: '💰', col: '#f2c94c', lens: 'civ:gold', adv: 'economy', yr: '2025' },
+  { k: 'science', name: t('科技'), ic: '🔬', col: '#4fa3e0', lens: 'civ:science', adv: 'science', yr: '2025' },
+  { k: 'culture', name: t('文化'), ic: '🎭', col: '#b07ce0', lens: 'civ:culture', adv: 'culture', yr: () => shortYear(STORE.meta('culture')?.year) || '2025–2026' },
+  { k: 'faith', name: t('信仰'), ic: '🛐', col: '#e8d9a8', lens: 'civ:faith', adv: 'religion', yr: 'OSM 2026' },
+  { k: 'unemployment', name: t('失业率'), ic: '📉', col: '#c9d3df', info: true, yr: '2025' },
 ];
 const big = (v) => (v >= 1e12 ? (v / 1e12).toFixed(2) + '万亿' : v >= 1e8 ? (v / 1e8).toFixed(2) + '亿' : v >= 1e4 ? (v / 1e4).toFixed(v >= 1e6 ? 0 : 1) + '万' : fmt(v));
 // 芯片显示真实统计量（civ.nation.real）；产出「点数」只在点开的排行面板里用
@@ -141,13 +142,14 @@ function chipTip(y, n) {
   const also = R.also ? t('；另有{label} {v}', { label: t(R.also.label), v: exact(R.also.value, R.also.unit) }) : '';
   return t('{label}：{v}{also}（{src}）。', { label: t(R.label), v: exact(R.value, R.unit), also, src: t(R.src) }) + pts;
 }
+const yrOf = (y) => (typeof y.yr === 'function' ? y.yr() : y.yr || '');
 function renderChips() {
   const civ = STORE.layers.civ, n = civ?.nation; const el = $('#yields'); if (!el || !n) return;
   el.innerHTML = YIELDS.map((y) => {
     if (y.k === 'faith' && !APP.prefs?.religion) return '';
     if (y.k === 'unemployment' && !n.real?.unemployment) return '';
-    const tip = chipTip(y, n);
-    return `<button class="ychip" data-y="${y.k}" style="--yc:${y.col}" title="${esc(tip)}" aria-haspopup="dialog" aria-expanded="false"><span class="yi">${y.ic}</span><b>${esc(chipValue(y, n))}</b><span class="yn">${y.name}</span></button>`;
+    const tip = (yrOf(y) ? t('数据年份 {y}。', { y: t(yrOf(y)) }) : '') + chipTip(y, n);
+    return `<button class="ychip" data-y="${y.k}" style="--yc:${y.col}" title="${esc(tip)}" aria-haspopup="dialog" aria-expanded="false"><span class="yi">${y.ic}</span><b>${esc(chipValue(y, n))}</b><span class="yn">${y.name}</span>${yrOf(y) ? `<i class="yy" title="${esc(t('数据年份'))}">${esc(t(yrOf(y)))}</i>` : ''}</button>`;
   }).join('');
   el.onclick = (e) => { const b = e.target.closest('.ychip'); if (!b || b.dataset.y === 'unemployment') return; if (pops.report?.k === b.dataset.y) closePop('report'); else openReport(b.dataset.y, b); };
 }
@@ -183,10 +185,10 @@ function openReport(k, btn) {
   const provAttr = (p) => `data-prov="${p.adcode}"`, cityAttr = (c) => `data-city="${c.adcode}"`;
   if (k === 'pop') {
     const low = cities.filter((c) => c.pop?.confidence === 'low').length;
-    body = `<div class="rp-big">${n.pop?.value?.toLocaleString(LOCALE) || '—'} <small>${t('人')}</small></div><div class="rp-growth-slot"></div>
+    body = `<div class="rp-big">${n.pop?.value?.toLocaleString(LOCALE) || '—'} <small>${t('人 · 2025 年末')}</small></div><div class="rp-growth-slot"></div>
       <p class="rp-def">${t('{scope}常住人口。来源：{src}。', { scope: esc(t(n.scope || '')), src: esc(t(STORE.srcLabel(n.pop?.src || ''))) })}</p>
-      <div class="sec-h">${t('省份')} <small>${t('常住人口')}</small></div>${rankRows(provs, (p) => p.pop?.value, n.pop?.value, provAttr, popFmt)}
-      <div class="sec-h">${t('城市')} <small>${t('全市常住人口')}</small></div>${rankRows(cities, (c) => c.pop?.value, n.pop?.value, cityAttr, popFmt)}
+      <div class="sec-h">${t('省份')} <small>${t('2025 年末常住人口')}</small></div>${rankRows(provs, (p) => p.pop?.value, n.pop?.value, provAttr, popFmt)}
+      <div class="sec-h">${t('城市')} <small>${t('2025 年末全市常住人口')}</small></div>${rankRows(cities, (c) => c.pop?.value, n.pop?.value, cityAttr, popFmt)}
       ${low ? `<p class="rp-note">${t('{n} 个城市的 2025 年人口是按全省余额估算的，标「估算」。', { n: low })}</p>` : ''}`;
   } else {
     const f = civ.civ?.yieldFormulas?.[k];
@@ -206,7 +208,7 @@ function openReport(k, btn) {
   }
   const L = lensById(y.lens);
   const el = document.createElement('div'); el.className = 'panel tb-report'; el.setAttribute('role', 'dialog');
-  el.innerHTML = `<div class="rp-head" style="--yc:${y.col}"><span class="rp-ic">${y.ic}</span><span class="rp-t">${y.name}</span><button class="icon-btn rp-x" aria-label="${t('关闭')}">✕</button></div><div class="rp-body">${body}</div>
+  el.innerHTML = `<div class="rp-head" style="--yc:${y.col}"><span class="rp-ic">${y.ic}</span><span class="rp-t">${y.name}</span>${yrOf(y) ? `<i class="lg-yr">${esc(t(yrOf(y)))}</i>` : ''}<button class="icon-btn rp-x" aria-label="${t('关闭')}">✕</button></div><div class="rp-body">${body}</div>
     <div class="rp-acts">${APP.openRankings ? `<button class="btn rp-full" data-rank="${esc(RANK_KEY[k] || 'y_' + k)}">🏆 ${t('查看完整排行')}</button>` : ''}${L && avail(L) ? `<button class="btn" data-lens="${esc(L.id)}">${iconOf(L)} ${t('{lens}视角', { lens: esc(t(L.label)) })}</button>` : ''}${APP.openAdvisors ? `<button class="btn" data-adv="${y.adv}">🏛 ${t('顾问简报')}</button>` : ''}</div>`;
   document.body.appendChild(el);
   const r = btn.getBoundingClientRect(), w = Math.min(360, window.innerWidth - 16);
@@ -289,6 +291,11 @@ function openLayers() {
       ${list.length ? list.map((l) => `<label class="ly-row" title="${esc(t(l.src || l.desc || ''))}"><span class="ly-ic">${l.icon || '◆'}</span><span class="ly-l">${esc(t(l.label))}${l.desc ? `<small>${esc(t(l.desc))}</small>` : ''}</span><input type="checkbox" class="sw" data-id="${esc(l.id)}"${layerOn(l) ? ' checked' : ''}><i class="sw-track" aria-hidden="true"></i></label>`).join('') : `<p class="ly-none">${t('暂无可切换的图层（道路、铁路、港口机场、奇观由地图图层模块提供）。')}</p>`}`;
   };
   render();
+  // 能源与矿产站点目录入口（sites.js）
+  if (APP.sites) {
+    el.insertAdjacentHTML('beforeend', `<div class="ly-sep"></div><button class="ly-row ly-sites" type="button"><span class="ly-ic">⚡</span><span class="ly-l">${t('能源与矿产站点目录')}<small>${t('电厂、煤矿、油气田、矿山：搜索、按类型和装机筛选，点击飞到地图')}</small></span><span class="ly-go" aria-hidden="true">›</span></button>`);
+    el.querySelector('.ly-sites').onclick = () => { closePop('layers'); APP.sites.open(); };
+  }
   // 显示偏好：宗教相关内容（默认隐藏；切换后重新载入页面）
   el.insertAdjacentHTML('beforeend', `<div class="ly-sep"></div><label class="ly-row" title="${t('信仰产出、宗教场所 / 信众估计视角、省面板的「最突出：信仰」。默认隐藏；也可用地址参数 religion=1 打开')}"><span class="ly-ic">🛐</span><span class="ly-l">${t('显示宗教 / 信仰内容')}<small>${t('默认隐藏 · 切换后重新载入')}</small></span><input type="checkbox" class="sw" data-pref="religion"${APP.prefs?.religion ? ' checked' : ''}></label>`);
   el.addEventListener('change', (e) => { const p = e.target.closest('input[data-pref="religion"]'); if (p) { import('./prefs.js').then((m) => m.setReligion(p.checked)); return; } });
@@ -363,6 +370,13 @@ function legendSources(L) {
   if ((L.layers || []).includes('civ') || String(L.id).startsWith('civ:')) return t('国家统计局等，详见百科');
   return (L.layers || []).map((id) => STORE.meta(id)).filter(Boolean).flatMap((m) => m.sources.map((s) => s.publisher || s.name)).filter((v, i, a) => v && a.indexOf(v) === i).slice(0, 3).map((v) => t(v)).join(CJK ? '、' : ', ');
 }
+// 图例标题上的数据年份：视角结果给出的 legend.year 优先，否则取图例说明里「年份」一行的年份
+function lgYear(L, res) {
+  if (L.id === TERRAIN_ID) return '';
+  if (res.legend?.year) return res.legend.year;
+  const m = new RegExp('<b>' + t('年份') + '</b>([^<]*)').exec(res.legendExtra || '');
+  return m ? shortYear(m[1]) : '';
+}
 function renderLegend(L, res, el) {
   clearBand(true);
   const isT = L.id === TERRAIN_ID;
@@ -396,7 +410,7 @@ function renderLegend(L, res, el) {
   el.classList.toggle('compact', window.innerWidth <= 720); // 手机：默认只显示标题与色带，点标题展开
   // 地形视角：原作不显示图例卡；这里只留一条标题（点标题 / ⓘ 展开地形分类与诚实说明）
   el.classList.toggle('lg-terrain', isT);
-  el.innerHTML = `<div class="lg-head"><span class="lg-ic">${iconOf(L)}</span><div class="lg-name">${esc(t(L.label))}${unit ? ` <small>${esc(unit)}</small>` : ''}</div>${hasMeta || isT ? `<button class="lg-info" title="${t('年份 · 分辨率 · 来源')}" aria-expanded="false">ⓘ</button>` : ''}${isT ? '' : `<button class="icon-btn lg-x" title="${t('关闭视角，回到地形')}" aria-label="${t('回到地形')}">✕</button>`}</div>
+  el.innerHTML = `<div class="lg-head"><span class="lg-ic">${iconOf(L)}</span><div class="lg-name">${esc(t(L.label))}${unit ? ` <small>${esc(unit)}</small>` : ''}${lgYear(L, res) ? `<i class="lg-yr" title="${esc(t('数据年份（详见 ⓘ）'))}">${esc(t(lgYear(L, res)))}</i>` : ''}</div>${hasMeta || isT ? `<button class="lg-info" title="${t('年份 · 分辨率 · 来源')}" aria-expanded="false">ⓘ</button>` : ''}${isT ? '' : `<button class="icon-btn lg-x" title="${t('关闭视角，回到地形')}" aria-label="${t('回到地形')}">✕</button>`}</div>
     ${L.desc ? `<div class="lg-desc">${esc(t(L.desc))}</div>` : ''}${body}${extra}`;
   if (leg.type === 'scale' && leg.scale) setupScale(el, res);
   pushRecent(L.id); sync();

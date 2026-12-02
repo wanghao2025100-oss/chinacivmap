@@ -4,12 +4,13 @@ import { store } from './store.js';
 import { HexMap } from './map.js';
 import { fmt, pct } from './scales.js';
 import { LENSES, numericLens, bindStore } from './lenses.js';
+import { fieldYear } from './years.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const state = { lens: null, map: null, panelHex: -1 };
 // 按顺序安装的功能模块（web/js/<name>.js）
-const MODULES = ['langpick', 'tiles', 'civlenses', 'overlays', 'banners', 'labels', 'cityview', 'twins', 'provview', 'advisors', 'explorer', 'rankings', 'timeline', 'daily', 'help', 'toolbar', 'minimap', 'southsea', 'view3d', 'urlstate', 'topfit', 'mobilestack'];
+const MODULES = ['langpick', 'tiles', 'civlenses', 'overlays', 'banners', 'labels', 'cityview', 'twins', 'provview', 'advisors', 'explorer', 'sites', 'rankings', 'timeline', 'daily', 'help', 'toolbar', 'minimap', 'southsea', 'view3d', 'urlstate', 'topfit', 'mobilestack'];
 const mods = {};
 const FOLD = new Set(['城市', '探索']); // 「排行」放在顶栏
 const TOP_ICONS = { 顾问: '🏛', 城市: '🏙', 探索: '🧭', 省份: '🗺' };
@@ -249,7 +250,7 @@ function fmtField(layerId, f, v) {
 function row(layerId, f, v, inKey) {
   const isRes = /Res$/.test(f.key); // 分辨率编码列：紧跟在对应字段后
   const est = !isRes && isEst(f), prov = !isRes && isProv(f);
-  return `<span class="k" title="${esc(t('{label}：{desc}', { label: t(f.label), desc: f.desc ? t(f.desc) : '' }))}">${isRes && inKey ? `<span class="muted">${t('↳ 数据分辨率')}</span>` : esc(t(f.label))}${prov ? `<i class="est prov" title="${esc(t('省级值：本省所有格相同，不是本地数字'))}">${t('省')}</i>` : ''}${est ? `<i class="est" title="${esc(t('含模型 / 估算 / 摊分，见字段说明'))}">${t('估')}</i>` : ''}</span><span class="v">${fmtField(layerId, f, v)}</span>`;
+  return `<span class="k" title="${esc(t('{label}：{desc}', { label: t(f.label), desc: f.desc ? t(f.desc) : '' }))}">${isRes && inKey ? `<span class="muted">${t('↳ 数据分辨率')}</span>` : esc(t(f.label))}${prov ? `<i class="est prov" title="${esc(t('省级值：本省所有格相同，不是本地数字'))}">${t('省')}</i>` : ''}${est ? `<i class="est" title="${esc(t('含模型 / 估算 / 摊分，见字段说明'))}">${t('估')}</i>` : ''}${(() => { const y = isRes ? '' : fieldYear(layerId, f, state.panelHex, store.layers[layerId]); return y ? `<i class="yr" title="${esc(t('数据年份'))}">${esc(t(y))}</i>` : ''; })()}</span><span class="v">${fmtField(layerId, f, v)}</span>`;
 }
 function domainHtml(id, keys, i) {
   const m = store.meta(id); if (!m) return '';

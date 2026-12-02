@@ -2,6 +2,7 @@
 // 每个视角的图例都写明 数据年份 · 分辨率 · 来源；所有数值直接取自 data/layers 的字段。
 import { makeScale, fmt, pct, mix, CAT_COLORS } from './scales.js';
 import { t, dn } from './i18n.js';
+import { shortYear } from './years.js';
 // 列举分隔符（中文「、」，其他语言为逗号）
 const LS = t('、');
 
@@ -109,7 +110,7 @@ function scaleLens(opt) {
       return {
         values: vals,
         color: (i) => outsideFill(i) || (vals[i] == null ? nd(i) : sc.color(vals[i])),
-        legend: { type: 'scale', scale: sc, unit }, // 单位保留中文原文：显示处用 fmt(x, unit) / t(unit)（万 / 亿 前缀要先换算）
+        legend: { type: 'scale', scale: sc, unit, year: m.yr || shortYear(m.year) }, // 单位保留中文原文：显示处用 fmt(x, unit) / t(unit)（万 / 亿 前缀要先换算）
         tooltip: (i) => (isLand(i) ? t('{label}：{v}', { label: o.tipLabel || o.label || L.label, v: `<b>${vals[i] == null ? t('无数据') : f(vals[i])}</b>` }) + (o.tip ? o.tip(i) : '') : ''),
         legendExtra: subChips(this) + metaHtml({ ...m, note }, o.extra ? o.extra() : ''),
         ov: o.ov || [],
@@ -203,7 +204,7 @@ function yieldMeta(key) {
     const civ = STORE.layers.civ, nat = civ?.nation || {}, F = civ?.civ?.yieldFormulas?.[key];
     const parts = F?.parts?.map((p) => `${p.label ? t(p.label) : flabel(p.layer, p.field)} ${Math.round(p.weight * 100)}%`).join(' + ');
     return {
-      year: t('随分量（GDP 2025、粮食 2025 校准、R&D 2025 …）'),
+      year: t('随分量（GDP 2025、粮食 2025 校准、R&D 2025 …）'), yr: '2025',
       res: t('格级合成；GDP 为县级摊分，R&D、粮食总量、信众比例为省级值的空间分配（非格内实测）'),
       src: parts ? t('国家统计局等，详见百科「产出」：{parts}', { parts }) : t('国家统计局等，详见百科「产出」'),
       note: [t(nat.pointMeaning?.[key] || ''), t('全国大陆陆地格合计 {v} 点（{scope}）', { v: fmt(nat.yields?.[key] || 100000), scope: t(nat.scope || '') })].filter(Boolean).join(t('；')),
@@ -234,13 +235,13 @@ const SOCIAL = [
   scaleLens({
     id: 'soc:density', group: t('社会'), label: t('人口密度'), layer: 'population', field: 'density', palette: 'magma', scale: 'log',
     desc: t('常住人口密度（人/km²）'),
-    meta: { year: t('2020（第七次人口普查）'), res: t('县级七普人口，在县内按 WorldPop 1 km 栅格分配到格'), src: t('国家统计局七普分县资料；WorldPop 2020 1 km（台湾、金门为 WorldPop 原值）') },
+    meta: { year: t('2025 年末常住人口（县级估算；县内分布用七普 2020 与 WorldPop 2020）'), yr: '2025', res: t('县级 2025 人口（七普县值 × 地级 2025/2020 比率），在县内按 WorldPop 1 km 栅格分配到格'), src: t('各市 2025 统计公报；国家统计局七普分县资料；WorldPop 2020 1 km（台湾、金门为 WorldPop 2020 原值，港澳为 2021 普查）') },
     tip: (i) => small(t('本格人口 {v}（{m}）', { v: fmt(hx('population', 'pop')?.[i], '人'), m: popMethod(i) })),
   }),
   scaleLens({
     id: 'soc:income', group: t('社会'), label: t('收入'), layer: 'livelihood', field: 'income', palette: 'gold', scale: 'linear', unit: '元',
     desc: t('居民人均可支配收入（元/年）'),
-    meta: () => ({ year: t('2023 为主（57 市为 2022）'), res: t('地级市或省级值铺满辖区所有格：') + resStats('livelihood', 'incomeRes', { 2: t('地级直报'), 1.5: t('地级城乡加权估算'), 1: t('省级') }), src: t('各市统计公报（tjcn.org 转载）、国家统计局分省数据') }),
+    meta: () => ({ year: t('2025 为主（242 个地级单位；其余 2022–2024，逐格年份见格子面板）'), yr: '2025', res: t('地级市或省级值铺满辖区所有格：') + resStats('livelihood', 'incomeRes', { 2: t('地级直报'), 1.5: t('地级城乡加权估算'), 1: t('省级') }), src: t('各市统计公报（tjcn.org 转载）、国家统计局分省数据') }),
     tip: (i) => small(`${t('城镇 {v}', { v: fmt(hx('livelihood', 'incomeUrban')?.[i], '元') })} · ${t('农村 {v}', { v: fmt(hx('livelihood', 'incomeRural')?.[i], '元') })} · ${t('口径 {v}', { v: ({ 2: t('地级直报'), 1.5: t('地级估算'), 1: t('省级') })[hx('livelihood', 'incomeRes')?.[i]] || '—' })}`),
   }),
   scaleLens({
@@ -305,7 +306,7 @@ function sectorCompute(store) {
     color: (i) => { if (outsideFill(i)) return outsideFill(i); const r = share(i); if (!r) return nd(i); return col(key(r)); },
     tooltip: (i) => { if (!isLand(i)) return ''; const r = share(i); return r ? t('产业结构：{v}', { v: `<b>${r.map((x, j) => `${SECTOR[j][2]} ${pct(x, 0)}`).join(' · ')}</b>` }) + small(t('本格 GDP {v}', { v: fmt(hx('economy', 'gdp')?.[i], '亿元') })) : t('产业结构：无数据'); },
     legend: { type: 'cats', items: [...SECTOR.map(([c, , , main]) => [c, main]), ...SECTOR.map(([c, , , , more]) => [mix(BASE, c, 0.4), more]), [NODATA, t('无数据')]] },
-    legendExtra: metaHtml({ year: '2024', res: t('县级三次产业结构（县级实报，缺失时沿用地级市或省的结构）'), src: t('各省市统计局 / 统计公报（economy 图层）'), note: t('颜色 = 增加值最大的产业；越鲜艳该产业占比越高（份额 ≤ 1/3 近灰）') }),
+    legendExtra: metaHtml({ year: t('2025（增加值；县内结构沿用 2024）'), res: t('县级三次产业结构（县级实报，缺失时沿用地级市或省的结构）'), src: t('各省市统计局 / 统计公报（economy 图层）'), note: t('颜色 = 增加值最大的产业；越鲜艳该产业占比越高（份额 ≤ 1/3 近灰）') }),
     ov: [],
   };
 }
@@ -314,7 +315,7 @@ const ECON = [
   scaleLens({
     id: 'eco:gdp', group: t('经济'), label: t('GDP 密度'), layer: 'economy', field: 'gdpDensity', palette: 'gold', scale: 'log',
     desc: t('每平方公里地区生产总值（亿元/km²）'),
-    meta: { year: '2024', res: t('县级 GDP（无县级官方值时由地级值按夜光栅格×人口拆分），县内按人口摊到格'), src: t('各省市统计局/统计公报、维基百科汇编；Chen 2022 夜光 GDP 栅格（仅作权重）') },
+    meta: { year: '2025', res: t('县级 GDP（无县级官方值时由地级值按夜光栅格×人口拆分），县内按人口摊到格'), src: t('各省市统计局/统计公报、维基百科汇编；Chen 2022 夜光 GDP 栅格（仅作权重）') },
     tip: (i) => small(t('本格 GDP {v}', { v: fmt(hx('economy', 'gdp')?.[i], '亿元') })),
   }),
   scaleLens({ id: 'eco:sector', group: t('经济'), label: t('产业结构'), layer: 'economy', layers: ['economy'], desc: t('三次产业增加值构成'), compute: sectorCompute }),
